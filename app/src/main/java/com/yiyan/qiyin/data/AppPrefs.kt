@@ -1,0 +1,33 @@
+package com.yiyan.qiyin.data
+
+import android.content.Context
+
+/** 轻量落盘：主题、断点续播、首启标记 */
+class AppPrefs(context: Context) {
+    private val sp = context.getSharedPreferences("qiyin", Context.MODE_PRIVATE)
+
+    var accentId: String
+        get() = sp.getString("accent", "qinglan") ?: "qinglan"
+        set(v) = sp.edit().putString("accent", v).apply()
+
+    /** light / dark / system */
+    var mode: String
+        get() = sp.getString("mode", "system") ?: "system"
+        set(v) = sp.edit().putString("mode", v).apply()
+
+    var lastSongPath: String?
+        get() = sp.getString("last_song", null)
+        set(v) = sp.edit().putString("last_song", v).apply()
+
+    var lastQueue: List<String>
+        get() = sp.getString("last_queue", "")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+        set(v) = sp.edit().putString("last_queue", v.joinToString("\n")).apply()
+
+    var lastIndex: Int
+        get() = sp.getInt("last_index", 0)
+        set(v) = sp.edit().putInt("last_index", v).apply()
+
+    var lastPositionMs: Long
+        get() = sp.getLong("last_pos", 0L)
+        set(v) = sp.edit().putLong("last_pos", v).apply()
+}
