@@ -30,4 +30,9 @@ class AppPrefs(context: Context) {
     var lastPositionMs: Long
         get() = sp.getLong("last_pos", 0L)
         set(v) = sp.edit().putLong("last_pos", v).apply()
+
+    /** 冷启动恢复上次队列 / 曲目 / 进度 */
+    var restoreLast: Boolean
+        get() = sp.getBoolean("restore_last", true)
+        set(v) = sp.edit().putBoolean("restore_last", v).apply()
 }

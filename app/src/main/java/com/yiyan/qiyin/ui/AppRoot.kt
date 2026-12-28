@@ -1,6 +1,11 @@
 package com.yiyan.qiyin.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.yiyan.qiyin.AppContainer
 import com.yiyan.qiyin.PermState
 import com.yiyan.qiyin.QiyinApp
@@ -33,11 +39,13 @@ import com.yiyan.qiyin.ui.screens.MigrateScreen
 import com.yiyan.qiyin.ui.screens.OnboardingScreen
 import com.yiyan.qiyin.ui.screens.PlayerScreen
 import com.yiyan.qiyin.ui.screens.PlaylistsScreen
+import com.yiyan.qiyin.ui.screens.QueueScreen
 import com.yiyan.qiyin.ui.screens.SettingsScreen
 
 sealed interface Route {
     data object Tabs : Route
     data object Player : Route
+    data object Queue : Route
     data object Settings : Route
     data object Migrate : Route
 }
@@ -92,9 +100,20 @@ private fun MainNav(
     var route by remember { mutableStateOf<Route>(Route.Tabs) }
     var tab by remember { mutableStateOf(0) }
 
+    // 通知栏权限（Android 13+），没有它通知栏不显示播放控制
+    val context = LocalContext.current
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     // 冷启动恢复上次队列（不自动出声）
     LaunchedEffect(songs.size) {
-        if (songs.isNotEmpty() && player.queue.isEmpty()) {
+        if (c.prefs.restoreLast && songs.isNotEmpty() && player.queue.isEmpty()) {
             val saved = c.prefs.lastQueue
             if (saved.isNotEmpty()) {
                 val map = songs.associateBy { it.path }
@@ -110,7 +129,8 @@ private fun MainNav(
     BackHandler(enabled = route != Route.Tabs) { route = Route.Tabs }
 
     when (route) {
-        Route.Player -> PlayerScreen(player, onBack = { route = Route.Tabs })
+        Route.Player -> PlayerScreen(player, onBack = { route = Route.Tabs }, onOpenQueue = { route = Route.Queue })
+        Route.Queue -> QueueScreen(player, onBack = { route = Route.Player })
         Route.Settings -> SettingsScreen(
             c = c,
             accentId = accentId,

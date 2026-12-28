@@ -49,7 +49,7 @@ fun OnboardingScreen(onRequest: () -> Unit) {
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    "栖音只在你指定的外部目录里读写音频：扫描曲库、把旧库的歌复制进栖音自己的文件夹、以后改名和写标签。不联网、不上传，旧库「音乐qwq」始终只读不写。",
+                    "栖音只在你指定的外部目录里读写音频：扫描曲库、把旧库的歌搬进栖音自己的文件夹、以后改名和写标签。不联网、不上传；旧库「音乐qwq」只在你点搬迁时按勾选搬走，其余不动。",
                     style = QType.small,
                     color = c.inkSoft,
                 )

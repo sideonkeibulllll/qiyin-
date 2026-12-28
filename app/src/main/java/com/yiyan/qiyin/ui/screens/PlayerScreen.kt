@@ -40,7 +40,7 @@ import com.yiyan.qiyin.ui.components.CoverArt
 import com.yiyan.qiyin.ui.components.fmtDuration
 
 @Composable
-fun PlayerScreen(player: PlayerController, onBack: () -> Unit) {
+fun PlayerScreen(player: PlayerController, onBack: () -> Unit, onOpenQueue: () -> Unit) {
     val q = LocalQ.current
     val song = player.current
 
@@ -181,10 +181,9 @@ fun PlayerScreen(player: PlayerController, onBack: () -> Unit) {
             )
             QIconButton(
                 icon = QIcons.queue,
-                onClick = { },
-                tint = q.inkFaint,
-                contentDescription = "队列（M2）",
-                enabled = false,
+                onClick = onOpenQueue,
+                tint = q.inkSoft,
+                contentDescription = "播放队列",
             )
         }
         Spacer(Modifier.weight(1f))

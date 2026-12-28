@@ -133,7 +133,7 @@ fun HomeScreen(
                             Text("曲库还是空的", style = QType.h3, color = q.ink)
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                "栖音不碰旧库。它有自己的文件夹 Qiyin，用搬迁向导把旧库里的歌复制过来就能开始听。",
+                                "栖音不碰旧库。它有自己的文件夹 Qiyin，用搬迁向导把旧库里的歌搬过来就能开始听。",
                                 style = QType.small,
                                 color = q.inkSoft,
                             )

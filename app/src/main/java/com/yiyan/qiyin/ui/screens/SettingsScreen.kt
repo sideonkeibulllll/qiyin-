@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +61,7 @@ fun SettingsScreen(
     val q = LocalQ.current
     val scope = rememberCoroutineScope()
     var hint by remember { mutableStateOf<String?>(null) }
+    var restore by remember { mutableStateOf(c.prefs.restoreLast) }
 
     Column(Modifier.fillMaxSize()) {
         QTopBar(title = "设置", onBack = onBack)
@@ -90,6 +93,27 @@ fun SettingsScreen(
                 onSelect = { onMode(MODES[it].first) },
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            SubHead("播放")
+            Panel(modifier = Modifier.fillMaxWidth(), padding = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("冷启动恢复上次队列", style = QType.sub, color = q.ink)
+                        Text("重新打开栖音时接着上次的队列和进度，不自动出声", style = QType.small, color = q.inkFaint)
+                    }
+                    Switch(
+                        checked = restore,
+                        onCheckedChange = {
+                            restore = it
+                            c.prefs.restoreLast = it
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = q.onPrimary,
+                            checkedTrackColor = q.primary,
+                        ),
+                    )
+                }
+            }
 
             SubHead("曲库", "${roots.size} 个扫描根")
             Panel(modifier = Modifier.fillMaxWidth(), padding = 6.dp) {
@@ -194,7 +218,7 @@ fun SettingsScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("com.yiyan.qiyin · 纯本地，不联网，无账号", style = QType.small, color = q.inkSoft)
                     Spacer(Modifier.height(4.dp))
-                    Text("旧库「音乐qwq」只读不写；改名、写标签、删除只在 Qiyin 目录内开放。", style = QType.small, color = q.inkFaint)
+                    Text("改名、写标签、删除只在 Qiyin 目录内开放；旧库「音乐qwq」只会被搬迁向导按勾选搬走。", style = QType.small, color = q.inkFaint)
                 }
             }
             Spacer(Modifier.height(28.dp))

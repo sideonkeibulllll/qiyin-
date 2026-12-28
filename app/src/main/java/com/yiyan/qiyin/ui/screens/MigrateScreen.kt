@@ -41,9 +41,9 @@ import com.yiyan.qiyin.core.ui.BtnVariant
 import com.yiyan.qiyin.core.ui.Panel
 import com.yiyan.qiyin.core.ui.QButton
 import com.yiyan.qiyin.core.ui.SubHead
-import com.yiyan.qiyin.data.CopyProgress
-import com.yiyan.qiyin.data.CopyResult
 import com.yiyan.qiyin.data.Migrator
+import com.yiyan.qiyin.data.MoveProgress
+import com.yiyan.qiyin.data.MoveResult
 import com.yiyan.qiyin.data.ScanPaths
 import com.yiyan.qiyin.data.SourceEntry
 import com.yiyan.qiyin.ui.components.QProgressBar
@@ -69,15 +69,15 @@ fun MigrateScreen(
     var entries by remember { mutableStateOf<List<SourceEntry>>(emptyList()) }
     var checked by remember { mutableStateOf<Set<String>>(emptySet()) }
     var plan by remember { mutableStateOf<List<Pair<File, File>>>(emptyList()) }
-    var progress by remember { mutableStateOf(CopyProgress()) }
-    var result by remember { mutableStateOf<CopyResult?>(null) }
+    var progress by remember { mutableStateOf(MoveProgress()) }
+    var result by remember { mutableStateOf<MoveResult?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
 
-    val copying = step == 3 && result == null
+    val moving = step == 3 && result == null
     val handleBack: () -> Unit = {
         when {
-            copying -> Unit
+            moving -> Unit
             step in 1..2 -> step -= 1
             step == 3 -> {
                 result = null
@@ -97,7 +97,7 @@ fun MigrateScreen(
         ) {
             when (step) {
                 0 -> {
-                    StepHead(1, "从哪个目录搬", "默认是旧库 音乐qwq。栖音只读它，不改动里面任何文件。")
+                    StepHead(1, "从哪个目录搬", "默认是旧库 音乐qwq。勾选的歌会被搬进 Qiyin，旧库里对应文件随之移除；没勾的原样不动。")
                     Panel(modifier = Modifier.fillMaxWidth()) {
                         Column {
                             OutlinedTextField(
@@ -129,7 +129,7 @@ fun MigrateScreen(
                                 val list = withContext(Dispatchers.IO) { migrator.listEntries(sourcePath) }
                                 loading = false
                                 if (list.isEmpty()) {
-                                    error = "这个目录里没找到 flac / mp3 / ogg / aac 音频"
+                                    error = "这个目录里没找到可搬的音频（带 awa 的课程录音会自动跳过）"
                                 } else {
                                     entries = list
                                     checked = list.map { it.path }.toSet()
@@ -144,7 +144,7 @@ fun MigrateScreen(
                 }
 
                 1 -> {
-                    StepHead(2, "挑要搬的文件夹", "不想要的（比如课程录音）取消勾选就行，源目录原样保留。")
+                    StepHead(2, "挑要搬的文件夹", "不想要的取消勾选就行。名字里带 awa 的文件夹按课程录音处理，自动跳过。")
                     Panel(modifier = Modifier.fillMaxWidth(), padding = 6.dp) {
                         Column {
                             entries.forEach { entry ->
@@ -212,18 +212,19 @@ fun MigrateScreen(
                     Panel(modifier = Modifier.fillMaxWidth()) {
                         Column {
                             Row {
-                                Text("将复制", style = QType.small, color = q.inkSoft, modifier = Modifier.weight(1f))
+                                Text("将搬走", style = QType.small, color = q.inkSoft, modifier = Modifier.weight(1f))
                                 Text("${plan.size} 首 · ${fmtBytes(bytes)}", style = QType.sub, color = q.ink)
                             }
                             Spacer(Modifier.height(8.dp))
-                            Text("目标目录", style = QType.label, color = q.inkFaint)
+                            Text("搬到", style = QType.label, color = q.inkFaint)
                             Spacer(Modifier.height(2.dp))
                             Text(ScanPaths.ownRoot, style = QType.mono, color = q.ink)
                             Spacer(Modifier.height(12.dp))
-                            Bullet("只复制，不删源；源目录里的文件一个都不会少")
+                            Bullet("移动而不是复制：同一分区直接改名，几乎瞬间完成，旧库里的源文件随之移除")
+                            Bullet("带 awa 的文件夹当作课程录音，自动跳过，原样留在旧库")
                             Bullet("保留原文件夹结构，文件夹即歌单还能用")
-                            Bullet("目标里已有同名文件就跳过，不覆盖")
-                            Bullet("复制完会自动重新扫描曲库")
+                            Bullet("目标里已有同名文件就跳过，旧文件不删也不覆盖")
+                            Bullet("搬完会自动重新扫描曲库")
                         }
                     }
                     Spacer(Modifier.height(16.dp))
@@ -235,17 +236,17 @@ fun MigrateScreen(
                             modifier = Modifier.weight(1f),
                         )
                         QButton(
-                            text = "开始复制",
+                            text = "开始搬运",
                             onClick = {
                                 step = 3
                                 result = null
                                 scope.launch {
-                                    val res = migrator.copy(plan) { p -> progress = p }
+                                    val res = migrator.move(sourcePath, plan) { p -> progress = p }
                                     result = res
                                     c.library.rescanNow()
                                 }
                             },
-                            icon = QIcons.download,
+                            icon = QIcons.move,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -254,7 +255,7 @@ fun MigrateScreen(
                 3 -> {
                     val res = result
                     if (res == null) {
-                        StepHead(3, "正在复制", "别切走，搬完会自动重扫曲库。")
+                        StepHead(3, "正在搬运", "同盘改名几乎瞬间完成，搬完会自动重扫曲库。")
                         val ratio = if (progress.total > 0) progress.done.toFloat() / progress.total else 0f
                         Text("${progress.done} / ${progress.total}", style = QType.mono, color = q.primary)
                         Spacer(Modifier.height(8.dp))
@@ -262,12 +263,12 @@ fun MigrateScreen(
                         Spacer(Modifier.height(8.dp))
                         Text(progress.currentName, style = QType.small, color = q.inkFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
-                        StepHead(3, "搬完了", "旧库原封不动，新家已经就位。")
+                        StepHead(3, "搬完了", "歌已经在 Qiyin 里安家，旧库里勾选的歌已经搬走。")
                         Panel(modifier = Modifier.fillMaxWidth()) {
                             Column {
                                 Row {
-                                    Text("成功复制", style = QType.small, color = q.inkSoft, modifier = Modifier.weight(1f))
-                                    Text("${res.copied} 首 · ${fmtBytes(res.copiedBytes)}", style = QType.sub, color = q.success)
+                                    Text("成功搬走", style = QType.small, color = q.inkSoft, modifier = Modifier.weight(1f))
+                                    Text("${res.moved} 首 · ${fmtBytes(res.movedBytes)}", style = QType.sub, color = q.success)
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Row {

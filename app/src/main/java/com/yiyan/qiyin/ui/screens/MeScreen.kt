@@ -72,7 +72,7 @@ fun MeScreen(
 
         Panel(modifier = Modifier.fillMaxWidth(), padding = 6.dp) {
             Column {
-                MeRow(QIcons.move, "搬迁向导", "把旧库的歌复制进 Qiyin", onClick = onOpenMigrate)
+                MeRow(QIcons.move, "搬迁向导", "把旧库的歌搬进 Qiyin", onClick = onOpenMigrate)
                 MeRow(QIcons.sliders, "整理中心", "乱名识别、批量重命名、写标签（M4）", enabled = false)
                 MeRow(QIcons.book, "听歌档案", "年度 / 月度 / 全时段（二期）", enabled = false)
                 MeRow(QIcons.grid, "设置", "主题、扫描根、重新扫描", onClick = onOpenSettings)

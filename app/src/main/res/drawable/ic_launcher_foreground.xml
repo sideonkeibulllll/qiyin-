@@ -4,26 +4,34 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- 青岚标识：三重山岚弧线 + 一点曦光 -->
+    <!-- 栖音标识：一枚音符栖在枝上 -->
+    <!-- 枝 -->
     <path
-        android:pathData="M36,47 Q54,35 72,47"
+        android:pathData="M22,81 C40,75 62,75 86,80"
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
+        android:strokeWidth="4.5"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
+    <!-- 符头 -->
     <path
-        android:pathData="M32,60 Q54,48 76,60"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M40,73 Q54,63 68,73"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:fillColor="#00000000" />
-    <path
-        android:pathData="M73,35 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
+        android:pathData="M46,58 A10,8 0 1,0 46,74 A10,8 0 1,0 46,58 Z"
         android:fillColor="#FFFFFFFF" />
+    <!-- 符杆 -->
+    <path
+        android:pathData="M55,66 V34"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- 符尾 -->
+    <path
+        android:pathData="M55,34 C66,36 73,42 75,53"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000" />
+    <!-- 一点曦光 -->
+    <path
+        android:pathData="M78,27 m-3.5,0 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0"
+        android:fillColor="#FFCFF0E5" />
 </vector>

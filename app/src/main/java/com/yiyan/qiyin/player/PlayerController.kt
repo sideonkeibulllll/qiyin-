@@ -1,6 +1,7 @@
 package com.yiyan.qiyin.player
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -8,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.yiyan.qiyin.data.AppPrefs
@@ -21,13 +23,14 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * M1 的播放内核：进程内 ExoPlayer 单例。
- * 后台服务 / 通知栏 / 线控在 M2 换成 MediaSessionService，这里的状态接口保持不变。
+ * 播放内核：进程里只有一个 ExoPlayer，PlaybackService 用 MediaSession 包着它，
+ * 所以后台播放、通知栏、锁屏、线控、耳机拔出暂停都自动可用。
  */
-class PlayerController(context: Context, private val prefs: AppPrefs) {
+class PlayerController(private val context: Context, private val prefs: AppPrefs) {
+    private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private val exo: ExoPlayer = ExoPlayer.Builder(context.applicationContext)
+    val exo: ExoPlayer = ExoPlayer.Builder(appContext)
         .setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -50,6 +53,8 @@ class PlayerController(context: Context, private val prefs: AppPrefs) {
         private set
     var repeatMode by mutableStateOf(Player.REPEAT_MODE_ALL)
         private set
+
+    private var applyingArtwork = false
 
     val current: SongEntity? get() = queue.getOrNull(index)
 
@@ -74,6 +79,7 @@ class PlayerController(context: Context, private val prefs: AppPrefs) {
                 durationMs = exo.duration.coerceAtLeast(0L)
                 positionMs = 0L
                 saveProgress()
+                prefetchArtwork()
             }
         })
         scope.launch {
@@ -84,19 +90,67 @@ class PlayerController(context: Context, private val prefs: AppPrefs) {
         }
     }
 
+    private fun ensureService() {
+        runCatching { appContext.startService(Intent(appContext, PlaybackService::class.java)) }
+    }
+
+    private fun itemOf(song: SongEntity, withArt: Boolean): MediaItem {
+        val meta = MediaMetadata.Builder()
+            .setTitle(song.title)
+            .setArtist(song.artist)
+            .setAlbumTitle(song.album.takeIf { it.isNotBlank() })
+        if (withArt) {
+            runCatching {
+                meta.setArtworkData(
+                    CoverGenerator.bytes(appContext, prefs, song),
+                    MediaMetadata.PICTURE_TYPE_FRONT_COVER,
+                )
+            }
+        }
+        return MediaItem.Builder()
+            .setUri(Uri.fromFile(File(song.path)))
+            .setMediaId(song.path)
+            .setMediaMetadata(meta.build())
+            .build()
+    }
+
+    /** 给指定位置的队列项补上程序化封面（生成慢，只给当前和下一首补） */
+    private fun ensureArtAt(i: Int) {
+        if (i !in queue.indices) return
+        try {
+            val item = exo.getMediaItemAt(i)
+            if (item.mediaMetadata.artworkData != null) return
+            exo.replaceMediaItem(i, itemOf(queue[i], withArt = true))
+        } catch (_: Throwable) {
+            // 封面失败不影响播放
+        }
+    }
+
+    /** 当前曲目和下一首补封面，切歌时通知栏立刻有图 */
+    private fun prefetchArtwork() {
+        if (applyingArtwork) return
+        applyingArtwork = true
+        try {
+            ensureArtAt(index)
+            ensureArtAt(index + 1)
+        } finally {
+            applyingArtwork = false
+        }
+    }
+
     fun loadQueue(songs: List<SongEntity>, startIndex: Int, startPositionMs: Long = 0L, autoPlay: Boolean = false) {
         if (songs.isEmpty()) return
         queue = songs
         index = startIndex.coerceIn(0, songs.lastIndex)
-        val items = songs.map {
-            MediaItem.Builder()
-                .setUri(Uri.fromFile(File(it.path)))
-                .setMediaId(it.path)
-                .build()
-        }
+        val items = songs.mapIndexed { i, s -> itemOf(s, withArt = i == index || i == index + 1) }
         exo.setMediaItems(items, index, startPositionMs.coerceAtLeast(0L))
         exo.prepare()
-        if (autoPlay) exo.play() else exo.pause()
+        if (autoPlay) {
+            exo.play()
+            ensureService()
+        } else {
+            exo.pause()
+        }
         saveProgress()
     }
 
@@ -104,11 +158,19 @@ class PlayerController(context: Context, private val prefs: AppPrefs) {
 
     fun toggle() {
         if (current == null) return
-        if (isPlaying) exo.pause() else exo.play()
+        if (isPlaying) {
+            exo.pause()
+        } else {
+            exo.play()
+            ensureService()
+        }
     }
 
     fun play() {
-        if (current != null) exo.play()
+        if (current != null) {
+            exo.play()
+            ensureService()
+        }
     }
 
     fun pause() {
@@ -119,19 +181,23 @@ class PlayerController(context: Context, private val prefs: AppPrefs) {
         if (queue.isEmpty()) return
         exo.seekToNextMediaItem()
         exo.play()
+        ensureService()
     }
 
     fun previous() {
         if (queue.isEmpty()) return
         if (exo.currentPosition > 3000) exo.seekTo(0) else exo.seekToPreviousMediaItem()
         exo.play()
+        ensureService()
     }
 
     fun playAt(i: Int) {
         if (i !in queue.indices) return
         index = i
+        ensureArtAt(i)
         exo.seekTo(i, 0L)
         exo.play()
+        ensureService()
         saveProgress()
     }
 
@@ -148,6 +214,48 @@ class PlayerController(context: Context, private val prefs: AppPrefs) {
             else -> Player.REPEAT_MODE_ALL
         }
         exo.repeatMode = repeatMode
+    }
+
+    /** 队列里换顺序，当前曲目和进度都不受影响 */
+    private fun rebuild(newQueue: List<SongEntity>, newIndex: Int) {
+        if (newQueue.isEmpty()) return
+        val same = newIndex == index
+        val pos = if (same) exo.currentPosition.coerceAtLeast(0L) else 0L
+        val wasPlaying = exo.playWhenReady
+        queue = newQueue
+        index = newIndex
+        val items = newQueue.mapIndexed { i, s -> itemOf(s, withArt = i == newIndex || i == newIndex + 1) }
+        exo.setMediaItems(items, newIndex, pos)
+        exo.prepare()
+        exo.playWhenReady = wasPlaying
+        saveProgress()
+        prefetchArtwork()
+    }
+
+    fun moveInQueue(from: Int, to: Int) {
+        if (from !in queue.indices || to !in queue.indices || from == to) return
+        val curPath = current?.path
+        val newQueue = queue.toMutableList()
+        val item = newQueue.removeAt(from)
+        newQueue.add(to, item)
+        val newIndex = newQueue.indexOfFirst { it.path == curPath }.coerceAtLeast(0)
+        rebuild(newQueue, newIndex)
+    }
+
+    /** 下一首播放：插到当前曲目后面；已在队列里就把它挪过来 */
+    fun playNext(song: SongEntity) {
+        if (queue.isEmpty()) {
+            loadQueue(listOf(song), 0, autoPlay = true)
+            return
+        }
+        val curPath = current?.path ?: return
+        if (curPath == song.path) return
+        val newQueue = queue.toMutableList()
+        val existing = newQueue.indexOfFirst { it.path == song.path }
+        if (existing >= 0) newQueue.removeAt(existing)
+        val curIdx = newQueue.indexOfFirst { it.path == curPath }.coerceAtLeast(0)
+        newQueue.add((curIdx + 1).coerceAtMost(newQueue.size), song)
+        rebuild(newQueue, newQueue.indexOfFirst { it.path == curPath }.coerceAtLeast(0))
     }
 
     fun saveProgress() {
