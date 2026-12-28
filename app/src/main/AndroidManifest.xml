@@ -16,6 +16,11 @@
     <!-- Shizuku：向 Shizuku 服务申请授权（用户在 Shizuku 中允许后生效） -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
+    <!-- Android 11+ 包可见性：不声明的话查不到已安装的 Shizuku -->
+    <queries>
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+
     <application
         android:name=".QiyinApp"
         android:allowBackup="true"

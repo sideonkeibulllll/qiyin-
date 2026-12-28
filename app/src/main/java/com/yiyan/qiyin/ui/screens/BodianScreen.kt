@@ -65,7 +65,7 @@ fun BodianScreen(
     var files by remember { mutableStateOf<List<BodianKwmFile>>(emptyList()) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var listError by remember { mutableStateOf<String?>(null) }
-    var deleteSource by remember { mutableStateOf(false) }
+    var deleteSource by remember { mutableStateOf(true) }
     var converting by remember { mutableStateOf(false) }
     var doneCount by remember { mutableStateOf(0) }
     var totalCount by remember { mutableStateOf(0) }
@@ -73,8 +73,13 @@ fun BodianScreen(
     var results by remember { mutableStateOf<List<KwmConvertResult>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
 
+    // 进页先查一次；之后定时轮询，Shizuku 刚启动 / binder 刚投递 / 授权被撤销都能自动跟上
     androidx.compose.runtime.LaunchedEffect(Unit) {
-        status = ShizukuKwm.status()
+        while (true) {
+            val latest = ShizukuKwm.status()
+            if (latest != status) status = latest
+            kotlinx.coroutines.delay(1500)
+        }
     }
 
     // 转换过程中拦住返回，避免协程随页面销毁被取消
@@ -364,9 +369,9 @@ fun BodianScreen(
                             )
                             Spacer(Modifier.width(6.dp))
                             Column(Modifier.weight(1f)) {
-                                Text("转换成功后删除波点目录里的源 .kwm", style = QType.small, color = q.ink)
+                                Text("转换成功后删除波点目录里的源 .kwm（默认勾选）", style = QType.small, color = q.ink)
                                 Text(
-                                    "默认不删；删除后不可恢复，波点音乐里的本地下载也会一起消失",
+                                    "转换结果成功落盘后才删源；取消勾选则保留；删除后不可恢复",
                                     style = QType.small,
                                     color = q.inkFaint,
                                 )

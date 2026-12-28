@@ -43,7 +43,9 @@ data class KwmConvertResult(
  */
 object ShizukuKwm {
     const val BODIAN_MUSIC_DIR = "/storage/emulated/0/Android/data/cn.wenyu.bodian/files/BodianMusic/music"
-    private const val SHIZUKU_PACKAGE = "moe.shizuku.manager"
+
+    /** Shizuku App 的包名是 privileged.api；权限名前缀才是 manager，两者别混 */
+    private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val REQUEST_CODE = 4207
     private const val MAX_SHELL_OUTPUT = 4 * 1024 * 1024
     private const val COPY_BUFFER = 64 * 1024
@@ -95,20 +97,20 @@ object ShizukuKwm {
         }
     }
 
+    private fun isPackageInstalled(): Boolean {
+        val ctx = appContext ?: return false
+        return try {
+            @Suppress("DEPRECATION")
+            ctx.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     fun status(): ShizukuStatus {
-        var installed = false
         var running = false
         var authorized = false
-        try {
-            val ctx = appContext
-            if (ctx != null) {
-                @Suppress("DEPRECATION")
-                ctx.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
-                installed = true
-            }
-        } catch (_: Throwable) {
-            installed = false
-        }
         try {
             running = Shizuku.pingBinder()
             if (running) {
@@ -118,6 +120,8 @@ object ShizukuKwm {
             running = false
             authorized = false
         }
+        // binder 活着就说明 Shizuku 必然装着；包可见性被系统限制时也不会误报「未安装」
+        val installed = isPackageInstalled() || running
         return ShizukuStatus(
             supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N,
             installed = installed,
@@ -314,17 +318,7 @@ object ShizukuKwm {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             throw IllegalStateException("系统版本过低：Shizuku 需要 Android 7.0 及以上")
         }
-        val ctx = appContext
-        if (ctx != null) {
-            val installed = try {
-                @Suppress("DEPRECATION")
-                ctx.packageManager.getPackageInfo(SHIZUKU_PACKAGE, 0)
-                true
-            } catch (_: Throwable) {
-                false
-            }
-            if (!installed) throw IllegalStateException("未安装 Shizuku")
-        }
+        if (!isPackageInstalled() && !Shizuku.pingBinder()) throw IllegalStateException("未安装 Shizuku")
         if (!Shizuku.pingBinder()) throw IllegalStateException("Shizuku 服务未运行，请先启动 Shizuku")
         if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             throw SecurityException("尚未在 Shizuku 中授权本应用")

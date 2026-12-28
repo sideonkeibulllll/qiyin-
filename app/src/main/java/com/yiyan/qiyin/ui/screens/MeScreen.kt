@@ -125,7 +125,7 @@ fun MeScreen(
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("栖音 0.1.3 · 纯本地，不联网", style = QType.monoSmall, color = q.inkFaint)
+        Text("栖音 0.1.4 · 纯本地，不联网", style = QType.monoSmall, color = q.inkFaint)
         Spacer(Modifier.height(24.dp))
     }
 }
