@@ -14,6 +14,9 @@ object ScanPaths {
     val ownRoot: String get() = File(externalRoot, "Qiyin").absolutePath
     val legacyRoot: String get() = File(externalRoot, "音乐qwq").absolutePath
 
+    /** 波点转换产出的专用英文文件夹：Qiyin/bodian */
+    val bodianImportDir: String get() = File(ownRoot, "bodian").absolutePath
+
     val AUDIO_EXTS = setOf("flac", "mp3", "ogg", "aac")
 
     fun isAudio(name: String): Boolean = extOf(name) in AUDIO_EXTS

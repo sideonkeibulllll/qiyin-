@@ -12,8 +12,8 @@ android {
         applicationId "com.yiyan.qiyin"
         minSdk 26
         targetSdk 36
-        versionCode 3
-        versionName "0.1.2"
+        versionCode 4
+        versionName "0.1.3"
     }
 
     buildTypes {
@@ -67,6 +67,12 @@ dependencies {
     implementation 'androidx.media3:media3-session:1.11.2'
 
     implementation 'net.jthink:jaudiotagger:3.0.1'
+
+    // Shizuku：读取波点音乐 Android/data 私有目录里的 .kwm
+    implementation "dev.rikka.shizuku:api:13.1.5"
+    implementation "dev.rikka.shizuku:provider:13.1.5"
+    implementation "dev.rikka.shizuku:aidl:13.1.5"
+    implementation "dev.rikka.shizuku:shared:13.1.5"
 
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
 

@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 class LibraryRepository(
@@ -30,6 +32,7 @@ class LibraryRepository(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val scanner = LibraryScanner(db)
+    private val scanMutex = Mutex()
 
     val songs: StateFlow<List<SongEntity>> =
         db.songs().observeAll().stateIn(scope, SharingStarted.Eagerly, emptyList())
@@ -74,7 +77,6 @@ class LibraryRepository(
     }
 
     fun rescan() {
-        if (scanProgress.value.scanning) return
         scope.launch { runScan() }
     }
 
@@ -82,7 +84,8 @@ class LibraryRepository(
         runScan()
     }
 
-    private suspend fun runScan() {
+    /** 用互斥锁排队而不是丢弃请求：转换完成后触发的增量扫描不会被正在进行的扫描吞掉 */
+    private suspend fun runScan() = scanMutex.withLock {
         val rootPaths = db.scanRoots().all().map { it.path }
         scanner.scan(rootPaths) { p -> scanProgress.value = p }
     }

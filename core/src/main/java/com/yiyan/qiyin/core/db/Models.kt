@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 /* ---------------------------------------------------------------------------
@@ -30,6 +32,8 @@ data class SongEntity(
     val sizeBytes: Long,
     val dateAdded: Long,
     val lastScanned: Long,
+    /** 文件修改时间：增量扫描时与 sizeBytes 一起判断文件有没有变化 */
+    val modifiedAt: Long = 0,
     val rawTitle: String? = null,
     val rawArtist: String? = null,
     val rawAlbum: String? = null,
@@ -320,7 +324,7 @@ interface HiddenFolderDao {
         TrashEntity::class,
         HiddenFolderEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class QiyinDatabase : RoomDatabase() {
@@ -333,9 +337,17 @@ abstract class QiyinDatabase : RoomDatabase() {
     abstract fun hiddenFolders(): HiddenFolderDao
 
     companion object {
-        /** v1 → v2 只多了一堆新表，旧数据（曲库、扫描根）丢了也能从磁盘重扫回来，直接重建 */
+        /** v2 → v3：只给 songs 加 modifiedAt，保留收藏 / 歌单 / 播放记录等所有旧数据 */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE songs ADD COLUMN modifiedAt INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /** 没有迁移路径时才重建（曲库能重扫回来，但收藏 / 歌单 / 播放记录会丢，能迁移就别走这里） */
         fun build(context: Context): QiyinDatabase =
             Room.databaseBuilder(context, QiyinDatabase::class.java, "qiyin.db")
+                .addMigrations(MIGRATION_2_3)
                 .fallbackToDestructiveMigration(true)
                 .build()
     }

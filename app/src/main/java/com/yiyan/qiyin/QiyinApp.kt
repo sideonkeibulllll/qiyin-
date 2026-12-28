@@ -6,6 +6,7 @@ import com.yiyan.qiyin.core.db.QiyinDatabase
 import com.yiyan.qiyin.data.AppPrefs
 import com.yiyan.qiyin.data.LibraryRepository
 import com.yiyan.qiyin.data.Organizer
+import com.yiyan.qiyin.data.ShizukuKwm
 import com.yiyan.qiyin.player.PlayerController
 
 class QiyinApp : Application() {
@@ -13,6 +14,7 @@ class QiyinApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        ShizukuKwm.register(this)
         container = AppContainer(this)
     }
 }

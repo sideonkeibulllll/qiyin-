@@ -41,6 +41,7 @@ fun MeScreen(
     songs: List<SongEntity>,
     onOpenSettings: () -> Unit,
     onOpenMigrate: () -> Unit,
+    onOpenBodian: () -> Unit,
     onOpenOrganize: () -> Unit,
     onOpenArchive: () -> Unit,
 ) {
@@ -118,12 +119,13 @@ fun MeScreen(
                 MeRow(QIcons.sparkle, "听歌档案", "年度 / 月度 / 全时段，篇章式报告", onClick = onOpenArchive)
                 MeRow(QIcons.sliders, "整理中心", "乱名识别、按文件夹格式化改名、移动、回收站、写标签", onClick = onOpenOrganize)
                 MeRow(QIcons.move, "搬迁向导", "把旧库的歌搬进 Qiyin", onClick = onOpenMigrate)
+                MeRow(QIcons.download, "波点转换", "读取波点下载的 .kwm，解密到 Qiyin/bodian", onClick = onOpenBodian)
                 MeRow(QIcons.grid, "设置", "主题、扫描根、播放、数据备份", onClick = onOpenSettings)
             }
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("栖音 0.1.2 · 纯本地，不联网", style = QType.monoSmall, color = q.inkFaint)
+        Text("栖音 0.1.3 · 纯本地，不联网", style = QType.monoSmall, color = q.inkFaint)
         Spacer(Modifier.height(24.dp))
     }
 }
