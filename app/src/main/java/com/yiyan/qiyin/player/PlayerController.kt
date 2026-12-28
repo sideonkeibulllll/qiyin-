@@ -2,6 +2,7 @@ package com.yiyan.qiyin.player
 
 import android.content.Context
 import android.content.Intent
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,21 +13,27 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.yiyan.qiyin.core.db.PlaySessionEntity
+import com.yiyan.qiyin.core.db.SongEntity
 import com.yiyan.qiyin.data.AppPrefs
-import com.yiyan.qiyin.data.db.SongEntity
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
- * 播放内核：进程里只有一个 ExoPlayer，PlaybackService 用 MediaSession 包着它，
- * 所以后台播放、通知栏、锁屏、线控、耳机拔出暂停都自动可用。
+ * 播放内核：进程里只有一个 ExoPlayer，PlaybackService 用 MediaSession 包着它。
+ * 顺带负责：播放会话埋点、断点续播、淡入淡出、倍速、均衡器、定时关闭。
  */
-class PlayerController(private val context: Context, private val prefs: AppPrefs) {
+class PlayerController(
+    private val context: Context,
+    private val prefs: AppPrefs,
+    private val onSession: (PlaySessionEntity) -> Unit = {},
+) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -54,21 +61,63 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
     var repeatMode by mutableStateOf(Player.REPEAT_MODE_ALL)
         private set
 
+    /* 加分项状态 */
+    var speed by mutableStateOf(prefs.speed)
+        private set
+    var fadeEnabled by mutableStateOf(prefs.fadeEnabled)
+        private set
+    var eqEnabled by mutableStateOf(prefs.eqEnabled)
+        private set
+    var eqPreset by mutableStateOf(prefs.eqPreset)
+        private set
+    var sleepRemainingMs by mutableStateOf<Long?>(null)
+        private set
+    var sleepAfterCurrent by mutableStateOf(false)
+        private set
+
     private var applyingArtwork = false
+    private var equalizer: Equalizer? = null
+    private var volumeJob: Job? = null
+    private var sleepJob: Job? = null
+
+    /* 播放会话埋点 */
+    private var sessionSong: SongEntity? = null
+    private var sessionStartedAt = 0L
+    private var sessionRunStart = 0L
+    private var sessionAccum = 0L
+    private var queueSource = "library"
 
     val current: SongEntity? get() = queue.getOrNull(index)
 
     init {
         exo.repeatMode = Player.REPEAT_MODE_ALL
+        exo.setPlaybackSpeed(speed)
+        applyEq()
         exo.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(playing: Boolean) {
+                val now = System.currentTimeMillis()
+                if (playing) {
+                    val cur = current
+                    if (cur != null && sessionSong?.path == cur.path) {
+                        sessionRunStart = now
+                    } else {
+                        finishSession(completed = false, now = now, addElapsed = false)
+                        beginSession(now)
+                    }
+                } else {
+                    if (sessionSong != null) sessionAccum += (now - sessionRunStart).coerceAtLeast(0)
+                    finishSession(completed = false, now = now, addElapsed = false)
+                    saveProgress()
+                }
                 isPlaying = playing
-                if (!playing) saveProgress()
             }
 
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY) {
                     durationMs = exo.duration.coerceAtLeast(0L)
+                }
+                if (state == Player.STATE_ENDED) {
+                    finishSession(completed = true)
                 }
             }
 
@@ -76,6 +125,17 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
                 val path = item?.mediaId
                 val i = queue.indexOfFirst { it.path == path }
                 if (i >= 0) index = i
+                val newSong = queue.getOrNull(index)
+                if (newSong != null && sessionSong?.path != newSong.path) {
+                    val completed = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
+                    finishSession(completed)
+                    if (exo.isPlaying) beginSession(System.currentTimeMillis())
+                }
+                if (sleepAfterCurrent) {
+                    sleepAfterCurrent = false
+                    exo.pause()
+                }
                 durationMs = exo.duration.coerceAtLeast(0L)
                 positionMs = 0L
                 saveProgress()
@@ -89,6 +149,43 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
             }
         }
     }
+
+    /* ---------------- 会话埋点 ---------------- */
+
+    private fun beginSession(now: Long = System.currentTimeMillis()) {
+        val c = current ?: return
+        sessionSong = c
+        sessionStartedAt = now
+        sessionRunStart = now
+        sessionAccum = 0L
+    }
+
+    private fun finishSession(completed: Boolean, now: Long = System.currentTimeMillis(), addElapsed: Boolean = true) {
+        val song = sessionSong ?: return
+        if (addElapsed) sessionAccum += (now - sessionRunStart).coerceAtLeast(0)
+        val listened = sessionAccum.coerceAtLeast(0L)
+        sessionSong = null
+        sessionAccum = 0L
+        if (listened < 1000) return
+        val dur = song.durationMs.coerceAtLeast(1L)
+        val done = completed || listened >= (dur * 0.9).toLong()
+        onSession(
+            PlaySessionEntity(
+                songPath = song.path,
+                songTitle = song.title,
+                songArtist = song.artist,
+                folder = song.folder,
+                startedAt = sessionStartedAt,
+                endedAt = now,
+                listenedMs = listened,
+                completed = done,
+                skipped = !done && listened < 30_000,
+                source = queueSource,
+            )
+        )
+    }
+
+    /* ---------------- 服务 / 元数据 / 封面 ---------------- */
 
     private fun ensureService() {
         runCatching { appContext.startService(Intent(appContext, PlaybackService::class.java)) }
@@ -114,7 +211,6 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
             .build()
     }
 
-    /** 给指定位置的队列项补上程序化封面（生成慢，只给当前和下一首补） */
     private fun ensureArtAt(i: Int) {
         if (i !in queue.indices) return
         try {
@@ -126,7 +222,6 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
         }
     }
 
-    /** 当前曲目和下一首补封面，切歌时通知栏立刻有图 */
     private fun prefetchArtwork() {
         if (applyingArtwork) return
         applyingArtwork = true
@@ -138,57 +233,77 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
         }
     }
 
-    fun loadQueue(songs: List<SongEntity>, startIndex: Int, startPositionMs: Long = 0L, autoPlay: Boolean = false) {
+    /* ---------------- 队列控制 ---------------- */
+
+    fun loadQueue(
+        songs: List<SongEntity>,
+        startIndex: Int,
+        startPositionMs: Long = 0L,
+        autoPlay: Boolean = false,
+        source: String = "library",
+    ) {
         if (songs.isEmpty()) return
+        finishSession(completed = false, addElapsed = false)
+        queueSource = source
         queue = songs
         index = startIndex.coerceIn(0, songs.lastIndex)
         val items = songs.mapIndexed { i, s -> itemOf(s, withArt = i == index || i == index + 1) }
         exo.setMediaItems(items, index, startPositionMs.coerceAtLeast(0L))
         exo.prepare()
         if (autoPlay) {
+            exo.volume = if (fadeEnabled) 0f else 1f
             exo.play()
             ensureService()
+            if (fadeEnabled) fadeTo(1f, 600)
         } else {
             exo.pause()
         }
         saveProgress()
     }
 
-    fun playQueue(songs: List<SongEntity>, startIndex: Int) = loadQueue(songs, startIndex, autoPlay = true)
+    fun playQueue(songs: List<SongEntity>, startIndex: Int, source: String = "library") =
+        loadQueue(songs, startIndex, autoPlay = true, source = source)
 
     fun toggle() {
         if (current == null) return
-        if (isPlaying) {
+        if (exo.playWhenReady) pauseWithFade() else startWithFade()
+    }
+
+    private fun startWithFade() {
+        if (current == null) return
+        exo.volume = if (fadeEnabled) 0f else 1f
+        exo.play()
+        ensureService()
+        if (fadeEnabled) fadeTo(1f, 600)
+    }
+
+    private fun pauseWithFade() {
+        if (!fadeEnabled) {
             exo.pause()
-        } else {
-            exo.play()
-            ensureService()
+            return
+        }
+        fadeTo(0f, 320) {
+            exo.pause()
+            exo.volume = 1f
         }
     }
 
-    fun play() {
-        if (current != null) {
-            exo.play()
-            ensureService()
-        }
-    }
+    fun play() = startWithFade()
 
     fun pause() {
-        if (isPlaying) exo.pause()
+        if (isPlaying) pauseWithFade()
     }
 
     fun next() {
         if (queue.isEmpty()) return
         exo.seekToNextMediaItem()
-        exo.play()
-        ensureService()
+        if (!exo.playWhenReady) startWithFade()
     }
 
     fun previous() {
         if (queue.isEmpty()) return
         if (exo.currentPosition > 3000) exo.seekTo(0) else exo.seekToPreviousMediaItem()
-        exo.play()
-        ensureService()
+        if (!exo.playWhenReady) startWithFade()
     }
 
     fun playAt(i: Int) {
@@ -196,8 +311,7 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
         index = i
         ensureArtAt(i)
         exo.seekTo(i, 0L)
-        exo.play()
-        ensureService()
+        if (!exo.playWhenReady) startWithFade()
         saveProgress()
     }
 
@@ -216,7 +330,6 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
         exo.repeatMode = repeatMode
     }
 
-    /** 队列里换顺序，当前曲目和进度都不受影响 */
     private fun rebuild(newQueue: List<SongEntity>, newIndex: Int) {
         if (newQueue.isEmpty()) return
         val same = newIndex == index
@@ -242,10 +355,9 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
         rebuild(newQueue, newIndex)
     }
 
-    /** 下一首播放：插到当前曲目后面；已在队列里就把它挪过来 */
     fun playNext(song: SongEntity) {
         if (queue.isEmpty()) {
-            loadQueue(listOf(song), 0, autoPlay = true)
+            loadQueue(listOf(song), 0, autoPlay = true, source = "single")
             return
         }
         val curPath = current?.path ?: return
@@ -264,5 +376,120 @@ class PlayerController(private val context: Context, private val prefs: AppPrefs
         prefs.lastIndex = index
         prefs.lastSongPath = c.path
         prefs.lastPositionMs = exo.currentPosition.coerceAtLeast(0L)
+    }
+
+    /* ---------------- 淡入淡出 ---------------- */
+
+    private fun fadeTo(target: Float, durationMs: Long, then: (() -> Unit)? = null) {
+        volumeJob?.cancel()
+        volumeJob = scope.launch {
+            val start = exo.volume
+            val steps = (durationMs / 30).coerceAtLeast(1)
+            for (i in 1..steps) {
+                exo.volume = (start + (target - start) * i / steps).coerceIn(0f, 1f)
+                delay(30)
+            }
+            exo.volume = target
+            then?.invoke()
+        }
+    }
+
+    fun updateFadeEnabled(on: Boolean) {
+        fadeEnabled = on
+        prefs.fadeEnabled = on
+    }
+
+    /* ---------------- 倍速 ---------------- */
+
+    fun updateSpeed(v: Float) {
+        val s = v.coerceIn(0.5f, 2.0f)
+        speed = s
+        exo.setPlaybackSpeed(s)
+        prefs.speed = s
+    }
+
+    /* ---------------- 定时关闭 ---------------- */
+
+    fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        val total = minutes * 60_000L
+        sleepRemainingMs = total
+        sleepAfterCurrent = false
+        sleepJob = scope.launch {
+            var left = total
+            while (left > 0 && isActive) {
+                delay(500)
+                left -= 500
+                sleepRemainingMs = left.coerceAtLeast(0)
+                if (left in 1..FADE_OUT_MS && fadeEnabled) {
+                    exo.volume = (left.toFloat() / FADE_OUT_MS).coerceIn(0f, 1f)
+                }
+            }
+            if (isActive) {
+                exo.pause()
+                exo.volume = 1f
+            }
+            sleepRemainingMs = null
+        }
+    }
+
+    fun sleepAfterCurrentSong() {
+        cancelSleepTimer()
+        sleepAfterCurrent = true
+        sleepRemainingMs = null
+    }
+
+    fun cancelSleepTimer() {
+        sleepJob?.cancel()
+        sleepJob = null
+        sleepRemainingMs = null
+        sleepAfterCurrent = false
+        if (!isPlaying) exo.volume = 1f
+    }
+
+    /* ---------------- 均衡器 ---------------- */
+
+    fun updateEqEnabled(on: Boolean) {
+        eqEnabled = on
+        prefs.eqEnabled = on
+        applyEq()
+    }
+
+    fun updateEqPreset(preset: Int) {
+        eqPreset = preset
+        prefs.eqPreset = preset
+        applyEq()
+    }
+
+    private fun applyEq() {
+        runCatching {
+            if (equalizer == null) equalizer = Equalizer(0, exo.audioSessionId)
+            val eq = equalizer ?: return
+            eq.enabled = eqEnabled
+            if (!eqEnabled) return
+            val range = eq.bandLevelRange
+            val min = range[0].toInt()
+            val max = range[1].toInt()
+            for (i in 0 until eq.numberOfBands.toInt()) {
+                val freqHz = (eq.getCenterFreq(i.toShort()) / 1000).coerceAtLeast(0)
+                val gain = presetGain(eqPreset, freqHz)
+                val level = (min + ((max - min) * gain).toInt()).coerceIn(min, max).toShort()
+                eq.setBandLevel(i.toShort(), level)
+            }
+        }
+    }
+
+    private fun presetGain(preset: Int, freqHz: Int): Float = when (preset) {
+        1 -> when { freqHz < 200 -> 0.85f; freqHz < 600 -> 0.45f; freqHz < 2000 -> 0.15f; else -> 0.3f }
+        2 -> when { freqHz < 300 -> 0.15f; freqHz < 1000 -> 0.5f; freqHz < 4000 -> 0.9f; else -> 0.4f }
+        3 -> when { freqHz < 200 -> 0.55f; freqHz < 800 -> 0.2f; freqHz < 3000 -> 0.55f; else -> 0.75f }
+        4 -> when { freqHz < 150 -> 0.8f; freqHz < 600 -> 0.4f; freqHz < 2000 -> 0.5f; freqHz < 6000 -> 0.7f; else -> 0.55f }
+        else -> 0.5f
+    }
+
+    companion object {
+        const val FADE_OUT_MS = 15_000L
+        val EQ_PRESETS = listOf("原声", "低音增强", "人声", "古典", "流行")
+        val SPEEDS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
     }
 }

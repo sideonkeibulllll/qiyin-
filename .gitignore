@@ -3,8 +3,10 @@
 build/
 core/build/
 app/build/
+archive/build/
 local.properties
 *.iml
 .idea/
 *.apk
 *.aab
+.tmp_*

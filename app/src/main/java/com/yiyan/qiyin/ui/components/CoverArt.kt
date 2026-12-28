@@ -35,6 +35,9 @@ fun fmtBytes(bytes: Long): String {
     return "%.2f GB".format(mb / 1024.0)
 }
 
+fun fmtDate(ms: Long): String =
+    java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(ms))
+
 /**
  * 程序化封面：按 seed 哈希从当前强调色阶取色，同一首歌永远同一张。
  * 换强调色 / 明暗时 LocalQ 变化，封面跟着重算。

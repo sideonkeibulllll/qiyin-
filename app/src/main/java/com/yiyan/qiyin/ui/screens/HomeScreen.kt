@@ -33,7 +33,7 @@ import com.yiyan.qiyin.core.ui.QButton
 import com.yiyan.qiyin.core.ui.QIconButton
 import com.yiyan.qiyin.core.ui.SubHead
 import com.yiyan.qiyin.data.ScanProgress
-import com.yiyan.qiyin.data.db.SongEntity
+import com.yiyan.qiyin.core.db.SongEntity
 import com.yiyan.qiyin.ui.components.CoverArt
 import com.yiyan.qiyin.ui.components.QProgressBar
 import com.yiyan.qiyin.ui.components.SongRow
@@ -115,7 +115,7 @@ fun HomeScreen(
                 } else if (songs.isNotEmpty()) {
                     PressCard(
                         modifier = Modifier.fillMaxWidth(),
-                        onClick = { player.playQueue(songs.shuffled(), 0) },
+                        onClick = { player.playQueue(songs.shuffled(), 0, "random") },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(QIcons.sparkle, contentDescription = null, tint = q.primary, modifier = Modifier.size(26.dp))
@@ -148,13 +148,13 @@ fun HomeScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         QButton(
                             text = "全部播放",
-                            onClick = { player.playQueue(songs, 0) },
+                            onClick = { player.playQueue(songs, 0, "all") },
                             icon = QIcons.play,
                             modifier = Modifier.weight(1f),
                         )
                         QButton(
                             text = "随机",
-                            onClick = { player.playQueue(songs.shuffled(), 0) },
+                            onClick = { player.playQueue(songs.shuffled(), 0, "random") },
                             variant = BtnVariant.Outlined,
                             icon = QIcons.shuffle,
                             modifier = Modifier.weight(1f),
@@ -172,7 +172,7 @@ fun HomeScreen(
                 SongRow(
                     song = s,
                     playing = player.current?.path == s.path,
-                    onClick = { player.playQueue(recent, i) },
+                    onClick = { player.playQueue(recent, i, "recent") },
                 )
             }
         }

@@ -1,8 +1,8 @@
 package com.yiyan.qiyin.data
 
 import android.media.MediaMetadataRetriever
-import com.yiyan.qiyin.data.db.QiyinDatabase
-import com.yiyan.qiyin.data.db.SongEntity
+import com.yiyan.qiyin.core.db.QiyinDatabase
+import com.yiyan.qiyin.core.db.SongEntity
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

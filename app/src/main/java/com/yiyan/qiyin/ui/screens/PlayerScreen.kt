@@ -16,14 +16,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,18 +35,33 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
+import com.yiyan.qiyin.AppContainer
 import com.yiyan.qiyin.core.theme.LocalQ
 import com.yiyan.qiyin.core.theme.QIcons
 import com.yiyan.qiyin.core.theme.QType
+import com.yiyan.qiyin.core.ui.QChip
 import com.yiyan.qiyin.core.ui.QIconButton
 import com.yiyan.qiyin.player.PlayerController
 import com.yiyan.qiyin.ui.components.CoverArt
 import com.yiyan.qiyin.ui.components.fmtDuration
+import kotlinx.coroutines.launch
 
 @Composable
-fun PlayerScreen(player: PlayerController, onBack: () -> Unit, onOpenQueue: () -> Unit) {
+fun PlayerScreen(
+    c: AppContainer,
+    onBack: () -> Unit,
+    onOpenQueue: () -> Unit,
+) {
     val q = LocalQ.current
+    val player = c.player
     val song = player.current
+    val favs by c.library.favorites.collectAsState()
+    val scope = rememberCoroutineScope()
+    val isFav = song != null && favs.any { it.songPath == song.path }
+
+    var showSleep by remember { mutableStateOf(false) }
+    var showSpeed by remember { mutableStateOf(false) }
+    var showEq by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -90,29 +109,40 @@ fun PlayerScreen(player: PlayerController, onBack: () -> Unit, onOpenQueue: () -
                 .aspectRatio(1f),
             corner = 24.dp,
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
 
-        Text(
-            song.title,
-            style = QType.h2,
-            color = q.ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(Modifier.height(4.dp))
-        val subtitle = buildString {
-            append(if (song.artist.isBlank()) "未知歌手" else song.artist)
-            if (song.album.isNotBlank()) append(" · ").append(song.album)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    song.title,
+                    style = QType.h2,
+                    color = q.ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                val subtitle = buildString {
+                    append(if (song.artist.isBlank()) "未知歌手" else song.artist)
+                    if (song.album.isNotBlank()) append(" · ").append(song.album)
+                }
+                Text(
+                    subtitle,
+                    style = QType.body,
+                    color = q.inkSoft,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            QIconButton(
+                icon = QIcons.heart,
+                onClick = { scope.launch { c.library.toggleFavorite(song) } },
+                contentDescription = if (isFav) "取消收藏" else "收藏",
+                tint = if (isFav) q.error else q.inkSoft,
+                filled = true,
+            )
         }
-        Text(
-            subtitle,
-            style = QType.body,
-            color = q.inkSoft,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
 
         val dur = player.durationMs.takeIf { it > 0 } ?: song.durationMs
         var dragging by remember { mutableStateOf<Float?>(null) }
@@ -138,6 +168,32 @@ fun PlayerScreen(player: PlayerController, onBack: () -> Unit, onOpenQueue: () -
         }
 
         Spacer(Modifier.height(8.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val sleepOn = player.sleepRemainingMs != null || player.sleepAfterCurrent
+            QChip(
+                text = when {
+                    player.sleepRemainingMs != null -> "定时 ${fmtDuration(player.sleepRemainingMs ?: 0L)}"
+                    player.sleepAfterCurrent -> "播完这首停"
+                    else -> "定时关闭"
+                },
+                selected = sleepOn,
+                onClick = { showSleep = true },
+                dot = if (sleepOn) q.onPrimary else null,
+            )
+            QChip(
+                text = if (player.speed == 1f) "倍速 1.0x" else "倍速 ${player.speed}x",
+                selected = player.speed != 1f,
+                onClick = { showSpeed = true },
+            )
+            QChip(
+                text = if (player.eqEnabled) "均衡器 · ${PlayerController.EQ_PRESETS[player.eqPreset]}" else "均衡器",
+                selected = player.eqEnabled,
+                onClick = { showEq = true },
+            )
+        }
+
+        Spacer(Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -187,5 +243,122 @@ fun PlayerScreen(player: PlayerController, onBack: () -> Unit, onOpenQueue: () -
             )
         }
         Spacer(Modifier.weight(1f))
+    }
+
+    if (showSleep) {
+        val options = listOf(15, 30, 60)
+        AlertDialog(
+            onDismissRequest = { showSleep = false },
+            title = { Text("定时关闭", style = QType.h3) },
+            text = {
+                Column {
+                    options.forEach { m ->
+                        Text(
+                            "$m 分钟后停止（最后 15 秒淡出）",
+                            style = QType.sub,
+                            color = q.ink,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showSleep = false
+                                    player.startSleepTimer(m)
+                                }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                    Text(
+                        "播完当前曲目后停止",
+                        style = QType.sub,
+                        color = q.ink,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                showSleep = false
+                                player.sleepAfterCurrentSong()
+                            }
+                            .padding(vertical = 10.dp),
+                    )
+                    if (player.sleepRemainingMs != null || player.sleepAfterCurrent) {
+                        Text(
+                            "关闭定时",
+                            style = QType.sub,
+                            color = q.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showSleep = false
+                                    player.cancelSleepTimer()
+                                }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSleep = false }) { Text("取消") } },
+        )
+    }
+
+    if (showSpeed) {
+        AlertDialog(
+            onDismissRequest = { showSpeed = false },
+            title = { Text("倍速", style = QType.h3) },
+            text = {
+                Column {
+                    PlayerController.SPEEDS.forEach { s ->
+                        Text(
+                            "${s}x" + if (s == 1.0f) "（原速）" else "",
+                            style = QType.sub,
+                            color = if (player.speed == s) q.primary else q.ink,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    showSpeed = false
+                                    player.updateSpeed(s)
+                                }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSpeed = false }) { Text("取消") } },
+        )
+    }
+
+    if (showEq) {
+        AlertDialog(
+            onDismissRequest = { showEq = false },
+            title = { Text("均衡器", style = QType.h3) },
+            text = {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { player.updateEqEnabled(!player.eqEnabled) }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("开关", style = QType.sub, color = q.ink, modifier = Modifier.weight(1f))
+                        Text(if (player.eqEnabled) "已开启" else "已关闭", style = QType.small, color = if (player.eqEnabled) q.primary else q.inkFaint)
+                    }
+                    PlayerController.EQ_PRESETS.forEachIndexed { i, name ->
+                        Text(
+                            name,
+                            style = QType.sub,
+                            color = if (player.eqEnabled && player.eqPreset == i) q.primary else q.ink,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    player.updateEqPreset(i)
+                                    if (!player.eqEnabled) player.updateEqEnabled(true)
+                                }
+                                .padding(vertical = 10.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text("均衡器走系统音效，个别机型可能不支持，开启无效果就是没支持。", style = QType.monoSmall, color = q.inkFaint)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showEq = false }) { Text("完成") } },
+        )
     }
 }

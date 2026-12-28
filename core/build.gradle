@@ -2,6 +2,7 @@ plugins {
     id 'com.android.library'
     id 'org.jetbrains.kotlin.android'
     id 'org.jetbrains.kotlin.plugin.compose'
+    id 'com.google.devtools.ksp'
 }
 
 android {
@@ -33,4 +34,8 @@ dependencies {
     api 'androidx.compose.foundation:foundation'
     api 'androidx.compose.material3:material3'
     api 'androidx.compose.material:material-ripple'
+
+    api 'androidx.room:room-runtime:2.8.5'
+    api 'androidx.room:room-ktx:2.8.5'
+    ksp 'androidx.room:room-compiler:2.8.5'
 }

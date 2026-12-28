@@ -35,4 +35,20 @@ class AppPrefs(context: Context) {
     var restoreLast: Boolean
         get() = sp.getBoolean("restore_last", true)
         set(v) = sp.edit().putBoolean("restore_last", v).apply()
+
+    var speed: Float
+        get() = sp.getFloat("speed", 1f)
+        set(v) = sp.edit().putFloat("speed", v).apply()
+
+    var fadeEnabled: Boolean
+        get() = sp.getBoolean("fade", true)
+        set(v) = sp.edit().putBoolean("fade", v).apply()
+
+    var eqEnabled: Boolean
+        get() = sp.getBoolean("eq_on", false)
+        set(v) = sp.edit().putBoolean("eq_on", v).apply()
+
+    var eqPreset: Int
+        get() = sp.getInt("eq_preset", 0)
+        set(v) = sp.edit().putInt("eq_preset", v).apply()
 }

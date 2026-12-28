@@ -14,6 +14,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,7 +40,7 @@ import com.yiyan.qiyin.core.ui.SubHead
 import com.yiyan.qiyin.core.ui.WrapRow
 import com.yiyan.qiyin.data.ScanPaths
 import com.yiyan.qiyin.data.ScanProgress
-import com.yiyan.qiyin.data.db.ScanRootEntity
+import com.yiyan.qiyin.core.db.ScanRootEntity
 import com.yiyan.qiyin.ui.components.QProgressBar
 import com.yiyan.qiyin.ui.components.QTopBar
 import java.io.File
@@ -62,6 +63,10 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var hint by remember { mutableStateOf<String?>(null) }
     var restore by remember { mutableStateOf(c.prefs.restoreLast) }
+    var fade by remember { mutableStateOf(c.player.fadeEnabled) }
+    val hidden by c.library.hiddenFolders.collectAsState()
+    var dataMsg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize()) {
         QTopBar(title = "设置", onBack = onBack)
@@ -96,22 +101,38 @@ fun SettingsScreen(
 
             SubHead("播放")
             Panel(modifier = Modifier.fillMaxWidth(), padding = 14.dp) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("冷启动恢复上次队列", style = QType.sub, color = q.ink)
-                        Text("重新打开栖音时接着上次的队列和进度，不自动出声", style = QType.small, color = q.inkFaint)
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("冷启动恢复上次队列", style = QType.sub, color = q.ink)
+                            Text("重新打开栖音时接着上次的队列和进度，不自动出声", style = QType.small, color = q.inkFaint)
+                        }
+                        Switch(
+                            checked = restore,
+                            onCheckedChange = {
+                                restore = it
+                                c.prefs.restoreLast = it
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = q.onPrimary, checkedTrackColor = q.primary),
+                        )
                     }
-                    Switch(
-                        checked = restore,
-                        onCheckedChange = {
-                            restore = it
-                            c.prefs.restoreLast = it
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = q.onPrimary,
-                            checkedTrackColor = q.primary,
-                        ),
-                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("淡入淡出", style = QType.sub, color = q.ink)
+                            Text("播放、暂停、切歌、定时结束前柔和过渡", style = QType.small, color = q.inkFaint)
+                        }
+                        Switch(
+                            checked = fade,
+                            onCheckedChange = {
+                                fade = it
+                                c.player.updateFadeEnabled(it)
+                            },
+                            colors = SwitchDefaults.colors(checkedThumbColor = q.onPrimary, checkedTrackColor = q.primary),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("倍速、均衡器、定时关闭在播放页里调。", style = QType.small, color = q.inkFaint)
                 }
             }
 
@@ -211,10 +232,92 @@ fun SettingsScreen(
                 Text(hint!!, style = QType.small, color = q.error)
             }
 
+            if (hidden.isNotEmpty()) {
+                SubHead("隐藏的文件夹", "${hidden.size} 个")
+                Panel(modifier = Modifier.fillMaxWidth(), padding = 6.dp) {
+                    Column {
+                        hidden.forEach { h ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    relativeFolderLabel(h.path),
+                                    style = QType.mono,
+                                    color = q.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                QButton(
+                                    text = "取消隐藏",
+                                    onClick = { scope.launch { c.library.unhideFolder(h.path) } },
+                                    variant = BtnVariant.Outlined,
+                                    size = BtnSize.Sm,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            SubHead("数据", "本地 JSON 备份")
+            Panel(modifier = Modifier.fillMaxWidth()) {
+                Column {
+                    Text(
+                        "导出会把播放记录、收藏、歌单写成一份 JSON，存在 Qiyin/backup/ 下；导入读取最新那份。曲库文件本身不进备份。",
+                        style = QType.small,
+                        color = q.inkSoft,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row {
+                        QButton(
+                            text = "导出备份",
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val res = runCatching { c.library.exportBackup() }
+                                    busy = false
+                                    dataMsg = res.fold(
+                                        { f -> "已导出：${f.absolutePath}" },
+                                        { "导出失败：${it.message}" },
+                                    )
+                                }
+                            },
+                            icon = QIcons.download,
+                            size = BtnSize.Sm,
+                            loading = busy,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        QButton(
+                            text = "导入最新备份",
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    dataMsg = c.library.importLatestBackup()
+                                    busy = false
+                                }
+                            },
+                            variant = BtnVariant.Outlined,
+                            size = BtnSize.Sm,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    if (dataMsg != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(dataMsg!!, style = QType.small, color = q.inkSoft)
+                    }
+                }
+            }
+
             SubHead("关于")
             Panel(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text("栖音 0.1.0", style = QType.sub, color = q.ink)
+                    Text("栖音 0.1.2", style = QType.sub, color = q.ink)
                     Spacer(Modifier.height(4.dp))
                     Text("com.yiyan.qiyin · 纯本地，不联网，无账号", style = QType.small, color = q.inkSoft)
                     Spacer(Modifier.height(4.dp))

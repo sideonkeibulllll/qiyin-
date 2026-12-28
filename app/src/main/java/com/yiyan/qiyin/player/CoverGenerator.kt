@@ -15,7 +15,7 @@ import com.yiyan.qiyin.core.theme.ACCENTS
 import com.yiyan.qiyin.core.theme.DEFAULT_ACCENT
 import com.yiyan.qiyin.core.theme.buildPalette
 import com.yiyan.qiyin.data.AppPrefs
-import com.yiyan.qiyin.data.db.SongEntity
+import com.yiyan.qiyin.core.db.SongEntity
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
 

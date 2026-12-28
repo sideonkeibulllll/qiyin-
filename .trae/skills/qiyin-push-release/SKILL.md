@@ -47,6 +47,14 @@ description: 栖音（qiyin）项目的提交、推送与发布流程。当用�
 ### 版本记录
 - v0.1.0（abbe66d）：初始化项目，M1 扫/列/放
 - v0.1.1：图标 + 搬迁改移动（带 awa 跳过）+ M2 后台/通知栏/队列
+- v0.1.2：M3 搜索/四视图/收藏/歌单/智能列表 + M4 播放埋点/整理中心/回收站/标签写回 + M5 定时/淡入淡出/倍速/EQ + M6 :archive 归档模块
+
+### 多模块与测试（v0.1.2 起）
+- 模块：`:core`（青岚令牌 / QIcons / QAtoms / Room 实体与 DAO）、`:app`（主应用）、`:archive`（归档报告，库模块合进主 APK）
+- Room 数据库在 `:core`（`com.yiyan.qiyin.core.db`），`:app` 与 `:archive` 共用；Room 编译器（KSP）挂在 `:core`
+- 写标签用 `net.jthink:jaudiotagger:3.0.1`（只对 Qiyin 目录内的文件开放）
+- 单测：`.\gradlew.bat :app:testDebugUnitTest :archive:testDebugUnitTest`；结果 XML 在 `app/build/test-results/testDebugUnitTest/` 与 `archive/build/test-results/testDebugUnitTest/`
+- 手机不在手边时：只能编译 + 单测 + 让主人照「栖音-测试清单.md」手测，别硬等 adb
 
 ### 注意
 - 调试截图 `.tmp_*.png`、临时解包的 `.tmp_*` 目录提交前删干净

@@ -2,9 +2,10 @@ package com.yiyan.qiyin
 
 import android.app.Application
 import android.content.Context
+import com.yiyan.qiyin.core.db.QiyinDatabase
 import com.yiyan.qiyin.data.AppPrefs
 import com.yiyan.qiyin.data.LibraryRepository
-import com.yiyan.qiyin.data.db.QiyinDatabase
+import com.yiyan.qiyin.data.Organizer
 import com.yiyan.qiyin.player.PlayerController
 
 class QiyinApp : Application() {
@@ -20,5 +21,6 @@ class AppContainer(context: Context) {
     val prefs = AppPrefs(context)
     val db = QiyinDatabase.build(context)
     val library = LibraryRepository(context, db)
-    val player = PlayerController(context, prefs)
+    val organizer = Organizer(db)
+    val player = PlayerController(context, prefs) { session -> library.recordSession(session) }
 }
