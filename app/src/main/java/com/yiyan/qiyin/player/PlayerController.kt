@@ -121,16 +121,25 @@ class PlayerController(
                 }
             }
 
+            override fun onRepeatModeChanged(repeatMode: Int) {
+                // 通知栏 / 外部控制器改了播放方式时，同步回界面状态
+                this@PlayerController.repeatMode = repeatMode
+            }
+
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
                 val path = item?.mediaId
                 val i = queue.indexOfFirst { it.path == path }
                 if (i >= 0) index = i
                 val newSong = queue.getOrNull(index)
-                if (newSong != null && sessionSong?.path != newSong.path) {
-                    val completed = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                if (newSong != null) {
+                    val sameSong = sessionSong?.path == newSong.path
+                    val autoOrRepeat = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                         reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT
-                    finishSession(completed)
-                    if (exo.isPlaying) beginSession(System.currentTimeMillis())
+                    // 单曲循环 / 单曲队列循环时切到的是同一首歌，也要把这一轮结算掉再开新会话
+                    if (!sameSong || autoOrRepeat) {
+                        finishSession(autoOrRepeat)
+                        if (exo.isPlaying) beginSession(System.currentTimeMillis())
+                    }
                 }
                 if (sleepAfterCurrent) {
                     sleepAfterCurrent = false

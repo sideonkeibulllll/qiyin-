@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 分享歌曲时把外部存储里的音频文件通过 FileProvider 交给系统分享面板 -->
+    <external-path name="qiyin" path="." />
+</paths>

@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
@@ -41,6 +42,8 @@ import com.yiyan.qiyin.core.theme.QIcons
 import com.yiyan.qiyin.core.theme.QType
 import com.yiyan.qiyin.core.ui.QChip
 import com.yiyan.qiyin.core.ui.QIconButton
+import com.yiyan.qiyin.core.ui.WrapRow
+import com.yiyan.qiyin.data.SongSharer
 import com.yiyan.qiyin.player.PlayerController
 import com.yiyan.qiyin.ui.components.CoverArt
 import com.yiyan.qiyin.ui.components.fmtDuration
@@ -53,6 +56,7 @@ fun PlayerScreen(
     onOpenQueue: () -> Unit,
 ) {
     val q = LocalQ.current
+    val context = LocalContext.current
     val player = c.player
     val song = player.current
     val favs by c.library.favorites.collectAsState()
@@ -169,7 +173,7 @@ fun PlayerScreen(
 
         Spacer(Modifier.height(8.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        WrapRow(h = 8.dp, v = 8.dp) {
             val sleepOn = player.sleepRemainingMs != null || player.sleepAfterCurrent
             QChip(
                 text = when {
@@ -190,6 +194,15 @@ fun PlayerScreen(
                 text = if (player.eqEnabled) "均衡器 · ${PlayerController.EQ_PRESETS[player.eqPreset]}" else "均衡器",
                 selected = player.eqEnabled,
                 onClick = { showEq = true },
+            )
+            QChip(
+                text = "分享",
+                onClick = {
+                    val err = SongSharer.share(context, song)
+                    if (err != null) {
+                        android.widget.Toast.makeText(context, "分享失败：$err", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                },
             )
         }
 

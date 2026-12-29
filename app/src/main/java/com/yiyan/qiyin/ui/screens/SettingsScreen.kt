@@ -317,7 +317,7 @@ fun SettingsScreen(
             SubHead("关于")
             Panel(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text("栖音 0.1.4", style = QType.sub, color = q.ink)
+                    Text("栖音 0.1.5", style = QType.sub, color = q.ink)
                     Spacer(Modifier.height(4.dp))
                     Text("com.yiyan.qiyin · 纯本地，不联网，无账号", style = QType.small, color = q.inkSoft)
                     Spacer(Modifier.height(4.dp))
