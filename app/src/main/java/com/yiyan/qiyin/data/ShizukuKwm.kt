@@ -29,6 +29,8 @@ data class KwmConvertResult(
     val outputPath: String? = null,
     val format: String = "",
     val sizeBytes: Long = 0,
+    /** 从 KWM 头部解析出的资源 ID，用来按 ID 取封面 / 歌词 */
+    val resourceId: String = "",
     val sourceDeleted: Boolean = false,
     val warning: String? = null,
     val error: String? = null,
@@ -213,6 +215,7 @@ object ShizukuKwm {
             errThread.start()
 
             var written = 0L
+            var resourceId = ""
             var sniffHead: ByteArray
             proc.output().use { input ->
                 val head = ByteArray(KwmCodec.HEADER_SIZE)
@@ -224,6 +227,7 @@ object ShizukuKwm {
                     throw KwmCodec.KwmException(err.ifBlank { "文件太小，不像是 KWM 音频（exit $exit）" })
                 }
                 val info = KwmCodec.parseHeader(head)
+                resourceId = info.resourceId
                 val sniff = ByteArrayOutputStream(4096)
                 var audioOffset = 0L
                 val buf = ByteArray(COPY_BUFFER)
@@ -281,6 +285,7 @@ object ShizukuKwm {
                 outputPath = target.absolutePath,
                 format = sniffed,
                 sizeBytes = target.length(),
+                resourceId = resourceId,
                 sourceDeleted = deleted,
                 warning = warning,
             )

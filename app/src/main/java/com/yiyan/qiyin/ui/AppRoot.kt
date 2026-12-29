@@ -51,6 +51,7 @@ import com.yiyan.qiyin.ui.components.MiniPlayer
 import com.yiyan.qiyin.ui.components.QBottomBar
 import com.yiyan.qiyin.ui.components.SongActionSheet
 import com.yiyan.qiyin.ui.screens.BodianScreen
+import com.yiyan.qiyin.ui.screens.CoverBatchScreen
 import com.yiyan.qiyin.ui.screens.HomeScreen
 import com.yiyan.qiyin.ui.screens.LibraryScreen
 import com.yiyan.qiyin.ui.screens.MeScreen
@@ -77,6 +78,7 @@ sealed interface Route {
     data object Settings : Route
     data object Migrate : Route
     data object Bodian : Route
+    data object BatchFetch : Route
     data object Search : Route
     data object Favorites : Route
     data object Organize : Route
@@ -227,6 +229,7 @@ private fun MainNav(
                             onOpenSettings = { route = Route.Settings },
                             onOpenMigrate = { route = Route.Migrate },
                             onOpenBodian = { route = Route.Bodian },
+                            onOpenBatch = { route = Route.BatchFetch },
                             onOpenOrganize = { route = Route.Organize },
                             onOpenArchive = { route = Route.Archive },
                         )
@@ -249,6 +252,7 @@ private fun MainNav(
         )
         Route.Migrate -> MigrateScreen(c = c, onBack = { route = Route.Tabs }, onDone = { route = Route.Tabs })
         Route.Bodian -> BodianScreen(c = c, onBack = goBack)
+        Route.BatchFetch -> CoverBatchScreen(c = c, onBack = goBack)
 
         Route.Search -> SearchScreen(
             songs = songs,

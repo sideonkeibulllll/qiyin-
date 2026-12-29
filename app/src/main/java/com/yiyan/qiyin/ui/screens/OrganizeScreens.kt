@@ -314,7 +314,7 @@ fun WorkbenchScreen(
                         ) {
                             CheckSquare(on)
                             Spacer(Modifier.width(10.dp))
-                            CoverArt(s.title + s.artist, Modifier.size(40.dp), corner = 8.dp)
+                            CoverArt(s.title + s.artist, Modifier.size(40.dp), corner = 8.dp, coverPath = s.path)
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(s.title, style = QType.sub, color = q.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

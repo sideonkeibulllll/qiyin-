@@ -51,4 +51,19 @@ class AppPrefs(context: Context) {
     var eqPreset: Int
         get() = sp.getInt("eq_preset", 0)
         set(v) = sp.edit().putInt("eq_preset", v).apply()
+
+    /** 与其他应用同时播放：不抢音频焦点 */
+    var allowConcurrent: Boolean
+        get() = sp.getBoolean("allow_concurrent", false)
+        set(v) = sp.edit().putBoolean("allow_concurrent", v).apply()
+
+    /** 桌面悬浮歌词 */
+    var floatingLyrics: Boolean
+        get() = sp.getBoolean("floating_lyrics", false)
+        set(v) = sp.edit().putBoolean("floating_lyrics", v).apply()
+
+    /** 播放页显示歌词（有歌词时用歌词替代封面） */
+    var showLyrics: Boolean
+        get() = sp.getBoolean("show_lyrics", true)
+        set(v) = sp.edit().putBoolean("show_lyrics", v).apply()
 }

@@ -119,7 +119,7 @@ fun QueueScreen(player: PlayerController, onBack: () -> Unit) {
                     ) {
                         Icon(QIcons.menu, contentDescription = null, tint = q.inkFaint, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(10.dp))
-                        CoverArt(seed = song.title + song.artist, modifier = Modifier.size(40.dp), corner = 8.dp)
+                        CoverArt(seed = song.title + song.artist, modifier = Modifier.size(40.dp), corner = 8.dp, coverPath = song.path)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

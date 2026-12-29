@@ -66,7 +66,7 @@ fun MiniPlayer(player: PlayerController, onOpen: () -> Unit) {
                 .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CoverArt(seed = song.title + song.artist, modifier = Modifier.size(40.dp), corner = 8.dp)
+            CoverArt(seed = song.title + song.artist, modifier = Modifier.size(40.dp), corner = 8.dp, coverPath = song.path)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(song.title, style = QType.sub, color = c.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

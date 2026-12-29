@@ -16,7 +16,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -27,11 +29,13 @@ class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var repeatListener: Player.Listener? = null
+    private var floatingOverlay: FloatingLyricsOverlay? = null
 
     override fun onCreate() {
         super.onCreate()
         val container = (application as QiyinApp).container
         val exo = container.player.exo
+        floatingOverlay = FloatingLyricsOverlay(this, container.player)
         setMediaNotificationProvider(QiyinNotificationProvider(this))
 
         val sessionActivity = PendingIntent.getActivity(
@@ -83,6 +87,16 @@ class PlaybackService : MediaSessionService() {
         serviceScope.launch {
             container.library.favorites.collect { refreshNotification() }
         }
+        // 悬浮歌词：播放中且开关打开、有权限时显示当前一句
+        serviceScope.launch {
+            val player = container.player
+            while (isActive) {
+                runCatching {
+                    floatingOverlay?.update(player.floatingLyrics && player.isPlaying)
+                }
+                delay(300)
+            }
+        }
         // 通知栏切了播放方式也刷新图标
         val listener = object : Player.Listener {
             override fun onRepeatModeChanged(repeatMode: Int) {
@@ -100,6 +114,8 @@ class PlaybackService : MediaSessionService() {
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
     override fun onDestroy() {
+        floatingOverlay?.hide()
+        floatingOverlay = null
         repeatListener?.let { (application as QiyinApp).container.player.exo.removeListener(it) }
         repeatListener = null
         serviceScope.cancel()

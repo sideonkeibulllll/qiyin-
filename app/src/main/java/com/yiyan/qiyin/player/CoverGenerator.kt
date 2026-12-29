@@ -15,6 +15,7 @@ import com.yiyan.qiyin.core.theme.ACCENTS
 import com.yiyan.qiyin.core.theme.DEFAULT_ACCENT
 import com.yiyan.qiyin.core.theme.buildPalette
 import com.yiyan.qiyin.data.AppPrefs
+import com.yiyan.qiyin.data.CoverStore
 import com.yiyan.qiyin.core.db.SongEntity
 import java.io.ByteArrayOutputStream
 import kotlin.math.abs
@@ -29,6 +30,8 @@ object CoverGenerator {
     }
 
     fun bytes(context: Context, prefs: AppPrefs, song: SongEntity): ByteArray {
+        // 有内嵌封面就用真图（通知栏 / 锁屏 / 蓝牙），没有再做程序化封面
+        CoverStore.cachedBytes(context, song.path)?.let { return it }
         val accent = ACCENTS.firstOrNull { it.id == prefs.accentId } ?: DEFAULT_ACCENT
         val dark = when (prefs.mode) {
             "light" -> false

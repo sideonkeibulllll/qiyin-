@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yiyan.qiyin.AppContainer
@@ -35,7 +36,9 @@ import com.yiyan.qiyin.core.ui.Panel
 import com.yiyan.qiyin.core.ui.QButton
 import com.yiyan.qiyin.core.ui.SubHead
 import com.yiyan.qiyin.data.BodianKwmFile
+import com.yiyan.qiyin.data.CoverFetcher
 import com.yiyan.qiyin.data.KwmConvertResult
+import com.yiyan.qiyin.data.MediaEnricher
 import com.yiyan.qiyin.data.ScanPaths
 import com.yiyan.qiyin.data.ShizukuKwm
 import com.yiyan.qiyin.data.ShizukuStatus
@@ -57,6 +60,7 @@ fun BodianScreen(
 ) {
     val q = LocalQ.current
     val scope = rememberCoroutineScope()
+    val appContext = LocalContext.current.applicationContext
 
     var status by remember { mutableStateOf(ShizukuStatus()) }
     var requesting by remember { mutableStateOf(false) }
@@ -66,11 +70,13 @@ fun BodianScreen(
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     var listError by remember { mutableStateOf<String?>(null) }
     var deleteSource by remember { mutableStateOf(true) }
+    var fetchCover by remember { mutableStateOf(true) }
+    var fetchLyrics by remember { mutableStateOf(true) }
     var converting by remember { mutableStateOf(false) }
     var doneCount by remember { mutableStateOf(0) }
     var totalCount by remember { mutableStateOf(0) }
     var currentName by remember { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<KwmConvertResult>>(emptyList()) }
+    var results by remember { mutableStateOf<List<BodianResult>>(emptyList()) }
     var message by remember { mutableStateOf<String?>(null) }
 
     // 进页先查一次；之后定时轮询，Shizuku 刚启动 / binder 刚投递 / 授权被撤销都能自动跟上
@@ -149,19 +155,44 @@ fun BodianScreen(
         results = emptyList()
         message = null
         scope.launch {
-            val acc = ArrayList<KwmConvertResult>()
+            val acc = ArrayList<BodianResult>()
             for ((idx, f) in picked.withIndex()) {
                 currentName = f.name
-                val r = withContext(Dispatchers.IO) {
-                    ShizukuKwm.convert(f.name, outDir, deleteSource, f.size)
+                val row = withContext(Dispatchers.IO) {
+                    val res = ShizukuKwm.convert(f.name, outDir, deleteSource, f.size)
+                    val outPath = res.outputPath
+                    if (res.error != null || outPath == null || res.resourceId.isBlank()) {
+                        return@withContext BodianResult(res)
+                    }
+                    var coverNote: String? = null
+                    var lyricsNote: String? = null
+                    if (fetchCover) {
+                        val cover = CoverFetcher.fetchCoverByRid(res.resourceId)
+                        coverNote = if (cover == null) {
+                            "未找到封面"
+                        } else {
+                            MediaEnricher.embedCover(appContext, outPath, cover)
+                                .fold({ "封面已嵌入" }, { "封面嵌入失败：${it.message}" })
+                        }
+                    }
+                    if (fetchLyrics) {
+                        val lrc = CoverFetcher.fetchLyricsByRid(res.resourceId)
+                        lyricsNote = if (lrc == null) {
+                            "无歌词"
+                        } else {
+                            MediaEnricher.writeLyrics(outPath, lrc)
+                                .fold({ "歌词已保存" }, { "歌词保存失败：${it.message}" })
+                        }
+                    }
+                    BodianResult(res, coverNote, lyricsNote)
                 }
-                acc.add(r)
+                acc.add(row)
                 results = acc.toList()
                 doneCount = idx + 1
             }
             converting = false
             currentName = ""
-            val ok = acc.count { it.error == null }
+            val ok = acc.count { it.result.error == null }
             val fail = acc.size - ok
             message = if (fail == 0) {
                 "转换完成 $ok 个，已保存到 Qiyin/bodian/"
@@ -378,6 +409,60 @@ fun BodianScreen(
                             }
                         }
 
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !converting) { fetchCover = !fetchCover },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = fetchCover,
+                                onCheckedChange = null,
+                                enabled = !converting,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = q.primary,
+                                    checkmarkColor = q.onPrimary,
+                                    uncheckedColor = q.inkFaint,
+                                ),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("转换后自动获取封面（默认勾选）", style = QType.small, color = q.ink)
+                                Text(
+                                    "按资源 ID 从酷我取封面，直接嵌入音频文件标签",
+                                    style = QType.small,
+                                    color = q.inkFaint,
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !converting) { fetchLyrics = !fetchLyrics },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = fetchLyrics,
+                                onCheckedChange = null,
+                                enabled = !converting,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = q.primary,
+                                    checkmarkColor = q.onPrimary,
+                                    uncheckedColor = q.inkFaint,
+                                ),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("转换后自动获取歌词（默认勾选）", style = QType.small, color = q.ink)
+                                Text(
+                                    "按资源 ID 取歌词，存成同目录同名 .lrc；纯音乐或取不到就跳过",
+                                    style = QType.small,
+                                    color = q.inkFaint,
+                                )
+                            }
+                        }
+
                         Spacer(Modifier.height(10.dp))
                         QButton(
                             text = if (converting) "转换中 $doneCount/$totalCount" else "开始转换${if (selected.isNotEmpty()) " (${selected.size})" else ""}",
@@ -401,12 +486,13 @@ fun BodianScreen(
             }
 
             if (results.isNotEmpty()) {
-                val okCount = results.count { it.error == null }
+                val okCount = results.count { it.result.error == null }
                 val failCount = results.size - okCount
                 SubHead("转换结果", "$okCount 成功 · $failCount 失败")
                 Panel(modifier = Modifier.fillMaxWidth(), padding = 12.dp) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        results.forEach { r ->
+                        results.forEach { row ->
+                            val r = row.result
                             Column {
                                 Text(
                                     r.sourceName,
@@ -421,6 +507,8 @@ fun BodianScreen(
                                     val line = buildString {
                                         append("已转换 → ${r.outputName} · ${fmtBytes(r.sizeBytes)}")
                                         if (r.sourceDeleted) append(" · 已删源")
+                                        if (row.coverNote != null) append(" · ${row.coverNote}")
+                                        if (row.lyricsNote != null) append(" · ${row.lyricsNote}")
                                         if (r.warning != null) append(" · ${r.warning}")
                                     }
                                     Text(line, style = QType.small, color = q.success)
@@ -441,3 +529,9 @@ fun BodianScreen(
         }
     }
 }
+
+private data class BodianResult(
+    val result: KwmConvertResult,
+    val coverNote: String? = null,
+    val lyricsNote: String? = null,
+)

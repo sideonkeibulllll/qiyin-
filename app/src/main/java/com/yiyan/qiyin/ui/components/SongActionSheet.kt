@@ -55,7 +55,7 @@ fun SongActionSheet(
                 .padding(bottom = 28.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                CoverArt(song.title + song.artist, Modifier.size(46.dp), corner = 10.dp)
+                CoverArt(song.title + song.artist, Modifier.size(46.dp), corner = 10.dp, coverPath = song.path)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(song.title, style = QType.sub, color = q.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

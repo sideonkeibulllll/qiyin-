@@ -47,7 +47,7 @@ fun SongRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(46.dp)) {
-            CoverArt(seed = song.title + song.artist, modifier = Modifier.fillMaxSize(), corner = 10.dp)
+            CoverArt(seed = song.title + song.artist, modifier = Modifier.fillMaxSize(), corner = 10.dp, coverPath = song.path)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

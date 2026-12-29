@@ -37,14 +37,13 @@ class PlayerController(
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    private val audioAttrs: AudioAttributes = AudioAttributes.Builder()
+        .setUsage(C.USAGE_MEDIA)
+        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+        .build()
+
     val exo: ExoPlayer = ExoPlayer.Builder(appContext)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(C.USAGE_MEDIA)
-                .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                .build(),
-            true,
-        )
+        .setAudioAttributes(audioAttrs, !prefs.allowConcurrent)
         .setHandleAudioBecomingNoisy(true)
         .build()
 
@@ -73,6 +72,12 @@ class PlayerController(
     var sleepRemainingMs by mutableStateOf<Long?>(null)
         private set
     var sleepAfterCurrent by mutableStateOf(false)
+        private set
+    var allowConcurrent by mutableStateOf(prefs.allowConcurrent)
+        private set
+    var floatingLyrics by mutableStateOf(prefs.floatingLyrics)
+        private set
+    var showLyrics by mutableStateOf(prefs.showLyrics)
         private set
 
     private var applyingArtwork = false
@@ -406,6 +411,25 @@ class PlayerController(
     fun updateFadeEnabled(on: Boolean) {
         fadeEnabled = on
         prefs.fadeEnabled = on
+    }
+
+    /* ---------------- 同时播放 / 歌词 ---------------- */
+
+    /** 与其他应用同时播放：关掉音频焦点处理，不抢焦点也不被别人打断 */
+    fun updateAllowConcurrent(on: Boolean) {
+        allowConcurrent = on
+        prefs.allowConcurrent = on
+        runCatching { exo.setAudioAttributes(audioAttrs, !on) }
+    }
+
+    fun updateFloatingLyrics(on: Boolean) {
+        floatingLyrics = on
+        prefs.floatingLyrics = on
+    }
+
+    fun updateShowLyrics(on: Boolean) {
+        showLyrics = on
+        prefs.showLyrics = on
     }
 
     /* ---------------- 倍速 ---------------- */

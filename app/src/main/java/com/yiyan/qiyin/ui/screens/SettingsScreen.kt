@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.yiyan.qiyin.AppContainer
@@ -41,6 +42,7 @@ import com.yiyan.qiyin.core.ui.WrapRow
 import com.yiyan.qiyin.data.ScanPaths
 import com.yiyan.qiyin.data.ScanProgress
 import com.yiyan.qiyin.core.db.ScanRootEntity
+import com.yiyan.qiyin.player.setFloatingLyrics
 import com.yiyan.qiyin.ui.components.QProgressBar
 import com.yiyan.qiyin.ui.components.QTopBar
 import java.io.File
@@ -60,6 +62,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val q = LocalQ.current
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var hint by remember { mutableStateOf<String?>(null) }
     var restore by remember { mutableStateOf(c.prefs.restoreLast) }
@@ -132,7 +135,31 @@ fun SettingsScreen(
                         )
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("倍速、均衡器、定时关闭在播放页里调。", style = QType.small, color = q.inkFaint)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("与其他应用同时播放", style = QType.sub, color = q.ink)
+                            Text("不抢音频焦点，可以和其他应用的声音一起放", style = QType.small, color = q.inkFaint)
+                        }
+                        Switch(
+                            checked = c.player.allowConcurrent,
+                            onCheckedChange = { c.player.updateAllowConcurrent(it) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = q.onPrimary, checkedTrackColor = q.primary),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("悬浮歌词", style = QType.sub, color = q.ink)
+                            Text("桌面显示当前一句歌词，需要「显示在其他应用上层」权限，播放时生效", style = QType.small, color = q.inkFaint)
+                        }
+                        Switch(
+                            checked = c.player.floatingLyrics,
+                            onCheckedChange = { setFloatingLyrics(context, c.player, it) },
+                            colors = SwitchDefaults.colors(checkedThumbColor = q.onPrimary, checkedTrackColor = q.primary),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("倍速、均衡器、定时关闭、歌词在播放页里调。", style = QType.small, color = q.inkFaint)
                 }
             }
 
@@ -317,9 +344,9 @@ fun SettingsScreen(
             SubHead("关于")
             Panel(modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text("栖音 0.1.5", style = QType.sub, color = q.ink)
+                    Text("栖音 0.1.6", style = QType.sub, color = q.ink)
                     Spacer(Modifier.height(4.dp))
-                    Text("com.yiyan.qiyin · 纯本地，不联网，无账号", style = QType.small, color = q.inkSoft)
+                    Text("com.yiyan.qiyin · 本地优先，封面歌词按需联网，无账号", style = QType.small, color = q.inkSoft)
                     Spacer(Modifier.height(4.dp))
                     Text("改名、写标签、删除只在 Qiyin 目录内开放；旧库「音乐qwq」只会被搬迁向导按勾选搬走。", style = QType.small, color = q.inkFaint)
                 }

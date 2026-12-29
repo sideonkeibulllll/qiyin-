@@ -1,9 +1,12 @@
 package com.yiyan.qiyin.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -11,12 +14,18 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yiyan.qiyin.core.theme.LocalQ
+import com.yiyan.qiyin.data.CoverStore
 import kotlin.math.abs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 fun fmtDuration(ms: Long): String {
     if (ms <= 0) return "0:00"
@@ -39,22 +48,49 @@ fun fmtDate(ms: Long): String =
     java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(ms))
 
 /**
- * 程序化封面：按 seed 哈希从当前强调色阶取色，同一首歌永远同一张。
- * 换强调色 / 明暗时 LocalQ 变化，封面跟着重算。
+ * 封面：传了 coverPath 就优先显示音频内嵌封面（走 CoverStore 缓存）；
+ * 没有内嵌图或还在加载时，回退到按 seed 哈希生成的程序化封面。
+ * 同一首歌永远同一张，换强调色 / 明暗时程序化封面跟着重算。
  */
 @Composable
 fun CoverArt(
     seed: String,
     modifier: Modifier = Modifier,
     corner: Dp = 10.dp,
+    coverPath: String? = null,
 ) {
+    val shape = RoundedCornerShape(corner)
+    val ctx = LocalContext.current
+    // 读全局版本号：写入新封面后自增，这里跟着重新取图
+    val ver = CoverStore.version
+    val bmp by produceState<ImageBitmap?>(
+        initialValue = coverPath?.let { CoverStore.peekBitmap(it) },
+        coverPath, ver,
+    ) {
+        if (coverPath == null) {
+            value = null
+            return@produceState
+        }
+        if (value == null) {
+            value = withContext(Dispatchers.IO) { CoverStore.bitmap(ctx.applicationContext, coverPath) }
+        }
+    }
+    if (bmp != null) {
+        Image(
+            bitmap = bmp!!,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(shape),
+        )
+        return
+    }
+
     val q = LocalQ.current
     val scale = q.scale
     val h = seed.hashCode()
     val base = scale[2 + (abs(h) % 5)]
     val alt = scale[(abs(h / 7) % 11)]
     val variant = abs(h / 13) % 4
-    val shape = RoundedCornerShape(corner)
 
     Canvas(modifier.clip(shape)) {
         drawRect(

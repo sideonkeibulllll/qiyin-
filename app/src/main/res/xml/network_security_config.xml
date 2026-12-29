@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- 酷我封面 CDN 只支持 http，单独放行这个域名；其余仍强制 https -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">kwcdn.kuwo.cn</domain>
+    </domain-config>
+</network-security-config>

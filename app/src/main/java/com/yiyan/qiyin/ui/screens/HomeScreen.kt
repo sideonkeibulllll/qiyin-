@@ -84,7 +84,7 @@ fun HomeScreen(
                         onClick = onOpenPlayer,
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            CoverArt(cur.title + cur.artist, Modifier.size(56.dp), corner = 12.dp)
+                            CoverArt(cur.title + cur.artist, Modifier.size(56.dp), corner = 12.dp, coverPath = cur.path)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text("继续听", style = QType.label, color = q.primary)
