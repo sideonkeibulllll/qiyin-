@@ -35,7 +35,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val container = (application as QiyinApp).container
         val exo = container.player.exo
-        floatingOverlay = FloatingLyricsOverlay(this, container.player)
+        floatingOverlay = FloatingLyricsOverlay(this, container.player, container.prefs)
         setMediaNotificationProvider(QiyinNotificationProvider(this))
 
         val sessionActivity = PendingIntent.getActivity(

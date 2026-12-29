@@ -52,6 +52,7 @@ import com.yiyan.qiyin.ui.components.QBottomBar
 import com.yiyan.qiyin.ui.components.SongActionSheet
 import com.yiyan.qiyin.ui.screens.BodianScreen
 import com.yiyan.qiyin.ui.screens.CoverBatchScreen
+import com.yiyan.qiyin.ui.screens.FloatingLyricsScreen
 import com.yiyan.qiyin.ui.screens.HomeScreen
 import com.yiyan.qiyin.ui.screens.LibraryScreen
 import com.yiyan.qiyin.ui.screens.MeScreen
@@ -79,6 +80,7 @@ sealed interface Route {
     data object Migrate : Route
     data object Bodian : Route
     data object BatchFetch : Route
+    data class FloatingLyrics(val fromPlayer: Boolean = false) : Route
     data object Search : Route
     data object Favorites : Route
     data object Organize : Route
@@ -175,9 +177,10 @@ private fun MainNav(
     }
 
     val goBack: () -> Unit = {
-        route = when (route) {
+        route = when (val r = route) {
             Route.Queue -> Route.Player
             is Route.Workbench -> Route.Organize
+            is Route.FloatingLyrics -> if (r.fromPlayer) Route.Player else Route.Settings
             else -> Route.Tabs
         }
     }
@@ -238,7 +241,12 @@ private fun MainNav(
             }
         }
 
-        Route.Player -> PlayerScreen(c = c, onBack = { route = Route.Tabs }, onOpenQueue = { route = Route.Queue })
+        Route.Player -> PlayerScreen(
+            c = c,
+            onBack = { route = Route.Tabs },
+            onOpenQueue = { route = Route.Queue },
+            onOpenFloatingLyrics = { route = Route.FloatingLyrics(fromPlayer = true) },
+        )
         Route.Queue -> QueueScreen(player, onBack = { route = Route.Player })
         Route.Settings -> SettingsScreen(
             c = c,
@@ -249,7 +257,9 @@ private fun MainNav(
             roots = roots,
             scan = scan,
             onBack = { route = Route.Tabs },
+            onOpenFloatingLyrics = { route = Route.FloatingLyrics(fromPlayer = false) },
         )
+        is Route.FloatingLyrics -> FloatingLyricsScreen(c = c, onBack = goBack)
         Route.Migrate -> MigrateScreen(c = c, onBack = { route = Route.Tabs }, onDone = { route = Route.Tabs })
         Route.Bodian -> BodianScreen(c = c, onBack = goBack)
         Route.BatchFetch -> CoverBatchScreen(c = c, onBack = goBack)

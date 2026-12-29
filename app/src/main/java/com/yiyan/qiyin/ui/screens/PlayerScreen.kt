@@ -33,8 +33,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,6 +68,7 @@ fun PlayerScreen(
     c: AppContainer,
     onBack: () -> Unit,
     onOpenQueue: () -> Unit,
+    onOpenFloatingLyrics: () -> Unit,
 ) {
     val q = LocalQ.current
     val context = LocalContext.current
@@ -75,8 +81,18 @@ fun PlayerScreen(
     var showSleep by remember { mutableStateOf(false) }
     var showSpeed by remember { mutableStateOf(false) }
     var showEq by remember { mutableStateOf(false) }
+    var showMore by remember { mutableStateOf(false) }
     val lyrics by produceState<Lyrics?>(initialValue = null, song?.path) {
         value = song?.let { s -> withContext(Dispatchers.IO) { Lyrics.loadFromSidecar(s.path) } }
+    }
+    val doShare: () -> Unit = {
+        val s = player.current
+        if (s != null) {
+            val err = SongSharer.share(context, s)
+            if (err != null) {
+                android.widget.Toast.makeText(context, "分享失败：$err", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     Column(
@@ -120,9 +136,11 @@ fun PlayerScreen(
         Spacer(Modifier.weight(1f))
         val lrc = lyrics
         if (player.showLyrics && lrc != null) {
-            LyricsPanel(
+            LyricsOverlay(
                 lyrics = lrc,
                 positionMs = player.positionMs,
+                seed = song.title + song.artist,
+                coverPath = song.path,
                 onSeek = { player.seekTo(it) },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -216,27 +234,6 @@ fun PlayerScreen(
         Spacer(Modifier.height(8.dp))
 
         WrapRow(h = 8.dp, v = 8.dp) {
-            val sleepOn = player.sleepRemainingMs != null || player.sleepAfterCurrent
-            QChip(
-                text = when {
-                    player.sleepRemainingMs != null -> "定时 ${fmtDuration(player.sleepRemainingMs ?: 0L)}"
-                    player.sleepAfterCurrent -> "播完这首停"
-                    else -> "定时关闭"
-                },
-                selected = sleepOn,
-                onClick = { showSleep = true },
-                dot = if (sleepOn) q.onPrimary else null,
-            )
-            QChip(
-                text = if (player.speed == 1f) "倍速 1.0x" else "倍速 ${player.speed}x",
-                selected = player.speed != 1f,
-                onClick = { showSpeed = true },
-            )
-            QChip(
-                text = if (player.eqEnabled) "均衡器 · ${PlayerController.EQ_PRESETS[player.eqPreset]}" else "均衡器",
-                selected = player.eqEnabled,
-                onClick = { showEq = true },
-            )
             QChip(
                 text = "歌词",
                 selected = player.showLyrics,
@@ -248,13 +245,8 @@ fun PlayerScreen(
                 onClick = { setFloatingLyrics(context, player, !player.floatingLyrics) },
             )
             QChip(
-                text = "分享",
-                onClick = {
-                    val err = SongSharer.share(context, song)
-                    if (err != null) {
-                        android.widget.Toast.makeText(context, "分享失败：$err", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                },
+                text = "···",
+                onClick = { showMore = true },
             )
         }
 
@@ -426,32 +418,128 @@ fun PlayerScreen(
             confirmButton = { TextButton(onClick = { showEq = false }) { Text("完成") } },
         )
     }
+
+    if (showMore) {
+        val sleepLabel = when {
+            player.sleepRemainingMs != null -> "定时 ${fmtDuration(player.sleepRemainingMs ?: 0L)}"
+            player.sleepAfterCurrent -> "播完这首停"
+            else -> "关闭"
+        }
+        AlertDialog(
+            onDismissRequest = { showMore = false },
+            title = { Text("更多", style = QType.h3) },
+            text = {
+                Column {
+                    MoreRow("定时关闭", sleepLabel) {
+                        showMore = false
+                        showSleep = true
+                    }
+                    MoreRow("倍速", if (player.speed == 1f) "1.0x" else "${player.speed}x") {
+                        showMore = false
+                        showSpeed = true
+                    }
+                    MoreRow(
+                        "均衡器",
+                        if (player.eqEnabled) PlayerController.EQ_PRESETS[player.eqPreset] else "关闭",
+                    ) {
+                        showMore = false
+                        showEq = true
+                    }
+                    MoreRow("分享", "发送音频文件") {
+                        showMore = false
+                        doShare()
+                    }
+                    MoreRow("悬浮歌词设置", "位置 / 字号 / 颜色 / 背景") {
+                        showMore = false
+                        onOpenFloatingLyrics()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMore = false }) { Text("取消") } },
+        )
+    }
 }
 
-/** 播放页歌词面板：当前句高亮，前后各 3 句，点某句跳到对应时间 */
 @Composable
-private fun LyricsPanel(
+private fun MoreRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    val q = LocalQ.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = QType.sub, color = q.ink, modifier = Modifier.weight(1f))
+        Text(
+            value,
+            style = QType.small,
+            color = q.inkFaint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/**
+ * 歌词叠在封面上：同一张封面模糊成毛玻璃底 + 黑色渐变蒙层保证可读，
+ * 当前句白色加粗，前后各 3 句，点某句跳到对应时间。
+ */
+@Composable
+private fun LyricsOverlay(
     lyrics: Lyrics,
     positionMs: Long,
+    seed: String,
+    coverPath: String?,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val q = LocalQ.current
     val cur = lyrics.indexAt(positionMs)
     val lines = lyrics.lines
     val window = 3
     val start = if (cur < 0) 0 else (cur - window).coerceAtLeast(0)
     val end = if (cur < 0) (window * 2).coerceAtMost(lines.lastIndex) else (cur + window).coerceAtMost(lines.lastIndex)
+    val textShadow = Shadow(color = Color.Black.copy(alpha = 0.7f), offset = Offset(0f, 2f), blurRadius = 10f)
     Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(q.surface),
+        modifier = modifier.clip(RoundedCornerShape(24.dp)),
         contentAlignment = Alignment.Center,
     ) {
+        CoverArt(
+            seed = seed,
+            coverPath = coverPath,
+            modifier = Modifier.fillMaxSize(),
+            corner = 0.dp,
+        )
+        // 毛玻璃：同一张封面模糊后盖一层（API 31+ 生效，低版本自动退回清晰封面 + 蒙层）
+        CoverArt(
+            seed = seed,
+            coverPath = coverPath,
+            modifier = Modifier
+                .fillMaxSize()
+                .blur(26.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded),
+            corner = 0.dp,
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Black.copy(alpha = 0.20f),
+                            Color.Black.copy(alpha = 0.36f),
+                            Color.Black.copy(alpha = 0.56f),
+                        )
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 22.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -461,12 +549,12 @@ private fun LyricsPanel(
                 val dist = abs(i - cur)
                 Text(
                     text = line.text,
-                    style = if (isCur) QType.sub else QType.small,
+                    style = (if (isCur) QType.h3 else QType.body).copy(shadow = textShadow),
                     color = when {
-                        isCur -> q.primary
-                        cur < 0 -> q.inkSoft
-                        dist == 1 -> q.inkSoft
-                        else -> q.inkFaint
+                        isCur -> Color.White
+                        cur < 0 -> Color.White.copy(alpha = 0.82f)
+                        dist == 1 -> Color.White.copy(alpha = 0.78f)
+                        else -> Color.White.copy(alpha = 0.5f)
                     },
                     textAlign = TextAlign.Center,
                     maxLines = 2,

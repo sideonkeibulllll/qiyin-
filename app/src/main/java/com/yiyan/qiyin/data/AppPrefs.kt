@@ -66,4 +66,36 @@ class AppPrefs(context: Context) {
     var showLyrics: Boolean
         get() = sp.getBoolean("show_lyrics", true)
         set(v) = sp.edit().putBoolean("show_lyrics", v).apply()
+
+    /* ---------------- 悬浮歌词样式 ---------------- */
+
+    /** 水平位置 0 左 ~ 1 右 */
+    var floatingH: Float
+        get() = sp.getFloat("floating_h", 0.5f)
+        set(v) = sp.edit().putFloat("floating_h", v.coerceIn(0f, 1f)).apply()
+
+    /** 垂直位置 0 最上 ~ 1 最下 */
+    var floatingV: Float
+        get() = sp.getFloat("floating_v", 0.8f)
+        set(v) = sp.edit().putFloat("floating_v", v.coerceIn(0f, 1f)).apply()
+
+    /** 宽度占屏幕比例 0.25 ~ 1 */
+    var floatingWidth: Float
+        get() = sp.getFloat("floating_width", 0.86f)
+        set(v) = sp.edit().putFloat("floating_width", v.coerceIn(0.25f, 1f)).apply()
+
+    /** 字号 sp */
+    var floatingFontSize: Float
+        get() = sp.getFloat("floating_font_size", 17f)
+        set(v) = sp.edit().putFloat("floating_font_size", v.coerceIn(10f, 32f)).apply()
+
+    /** 文字颜色 ARGB */
+    var floatingColor: Int
+        get() = sp.getInt("floating_color", 0xFFFFFFFF.toInt())
+        set(v) = sp.edit().putInt("floating_color", v).apply()
+
+    /** 背景 0 无 / 1 深色 / 2 浅色 */
+    var floatingBg: Int
+        get() = sp.getInt("floating_bg", 0)
+        set(v) = sp.edit().putInt("floating_bg", v.coerceIn(0, 2)).apply()
 }

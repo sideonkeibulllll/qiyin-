@@ -127,7 +127,7 @@ fun MeScreen(
         }
 
         Spacer(Modifier.height(20.dp))
-        Text("栖音 0.1.6 · 本地优先，封面歌词按需联网", style = QType.monoSmall, color = q.inkFaint)
+        Text("栖音 0.1.7 · 本地优先，封面歌词按需联网", style = QType.monoSmall, color = q.inkFaint)
         Spacer(Modifier.height(24.dp))
     }
 }
