@@ -265,7 +265,11 @@ fun QChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (dot != null) Box(Modifier.size(7.dp).clip(CircleShape).background(dot))
+        if (dot != null) {
+            // 选中时底色就是 primary，圆点同为 primary 会被吞掉，换成对比色
+            val dotColor = if (selected && dot == c.primary) c.onPrimary else dot
+            Box(Modifier.size(7.dp).clip(CircleShape).background(dotColor))
+        }
         Text(text, style = QType.label, color = fg, maxLines = 1)
     }
 }

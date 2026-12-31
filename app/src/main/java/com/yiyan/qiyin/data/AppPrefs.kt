@@ -67,6 +67,30 @@ class AppPrefs(context: Context) {
         get() = sp.getBoolean("show_lyrics", true)
         set(v) = sp.edit().putBoolean("show_lyrics", v).apply()
 
+    /* ---------------- 曲库页 ---------------- */
+
+    /** 曲库页上次停留的视图：0 歌曲 / 1 文件夹 / 2 艺术家 / 3 专辑 */
+    var libraryView: Int
+        get() = sp.getInt("library_view", 0)
+        set(v) = sp.edit().putInt("library_view", v.coerceIn(0, 3)).apply()
+
+    /** 曲库页上次选中的排序（SortKey.name） */
+    var librarySort: String
+        get() = sp.getString("library_sort", "Title") ?: "Title"
+        set(v) = sp.edit().putString("library_sort", v).apply()
+
+    /* ---------------- 每日歌单 ---------------- */
+
+    /** 每日歌单生成的日期（yyyy-MM-dd），同一天复用 */
+    var dailyMixDate: String?
+        get() = sp.getString("daily_mix_date", null)
+        set(v) = sp.edit().putString("daily_mix_date", v).apply()
+
+    /** 当天每日歌单的歌曲路径，按播放顺序 */
+    var dailyMixPaths: List<String>
+        get() = sp.getString("daily_mix_paths", "")?.split('\n')?.filter { it.isNotBlank() } ?: emptyList()
+        set(v) = sp.edit().putString("daily_mix_paths", v.joinToString("\n")).apply()
+
     /* ---------------- 悬浮歌词样式 ---------------- */
 
     /** 水平位置 0 左 ~ 1 右 */

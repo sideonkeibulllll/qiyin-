@@ -1,6 +1,6 @@
 ---
 name: qiyin-push-release
-description: 栖音（qiyin）项目的提交、推送与发布流程。当用户要求提交、推送、打标签或发布本项目时使用。强制规则：推送必须打版本标签且不发 GitHub Release；推送前构建 release APK，APK 不上传不提交；版本号用 0.0.0 三段式、满十进一。
+description: 栖音（qiyin）项目的提交、推送与发布流程。当用户要求发版时使用。强制规则：推送必须打版本标签且不发 GitHub Release；推送前构建 release APK，APK 不上传不提交；版本号用 0.0.0 三段式、满十进一。
 ---
 
 # 栖音推送与发布流程
@@ -19,10 +19,11 @@ description: 栖音（qiyin）项目的提交、推送与发布流程。当用�
 2. 每次推送前必须构建 release APK：`.\gradlew.bat assembleRelease`
 3. APK 不上传：不提交、不推送、不作为 Release 资产（`*.apk` 已在 `.gitignore` 中）
 4. 提交信息用中文，说明本次改动
+5. apk移动到工作区下release文件夹中方便用户查找
 
 ## 操作步骤
 1. 修改 `app/build.gradle`：更新 `versionName` 与 `versionCode`
-2. 构建 release：`.\gradlew.bat assembleRelease`，确认产物生成在 `app/build/outputs/apk/release/` 下，仅保留在本地
+2. 构建 release：`.\gradlew.bat assembleRelease`，确认产物生成在 `app/build/outputs/apk/release/` 下，改名并移动到release文件夹中
 3. 检查改动：`git status`、`git diff --stat`，确认没有误提交 build 产物或 `local.properties`
 4. 提交：`git add -A` 后 `git commit -m "<中文说明>"`
 5. 打标签：`git tag v<versionName>`

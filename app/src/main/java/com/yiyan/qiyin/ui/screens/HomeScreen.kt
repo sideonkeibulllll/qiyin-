@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +38,8 @@ import com.yiyan.qiyin.core.db.SongEntity
 import com.yiyan.qiyin.ui.components.CoverArt
 import com.yiyan.qiyin.ui.components.QProgressBar
 import com.yiyan.qiyin.ui.components.SongRow
+import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -48,6 +51,8 @@ fun HomeScreen(
 ) {
     val q = LocalQ.current
     val player = c.player
+    val prefs = c.prefs
+    val scope = rememberCoroutineScope()
     val recent = remember(songs) { songs.sortedByDescending { it.dateAdded }.take(10) }
 
     LazyColumn(
@@ -153,8 +158,28 @@ fun HomeScreen(
                             modifier = Modifier.weight(1f),
                         )
                         QButton(
-                            text = "随机",
-                            onClick = { player.playQueue(songs.shuffled(), 0, "random") },
+                            text = "每日歌单",
+                            onClick = {
+                                scope.launch {
+                                    val today = LocalDate.now().toString()
+                                    val map = songs.associateBy { it.path }
+                                    val cached = if (prefs.dailyMixDate == today) {
+                                        prefs.dailyMixPaths.mapNotNull { map[it] }
+                                    } else {
+                                        emptyList()
+                                    }
+                                    val need = minOf(30, songs.size)
+                                    val mix = if (cached.size >= need && need > 0) {
+                                        cached
+                                    } else {
+                                        c.library.dailyMix().also { list ->
+                                            prefs.dailyMixDate = today
+                                            prefs.dailyMixPaths = list.map { it.path }
+                                        }
+                                    }
+                                    if (mix.isNotEmpty()) player.playQueue(mix, 0, "daily")
+                                }
+                            },
                             variant = BtnVariant.Outlined,
                             icon = QIcons.shuffle,
                             modifier = Modifier.weight(1f),

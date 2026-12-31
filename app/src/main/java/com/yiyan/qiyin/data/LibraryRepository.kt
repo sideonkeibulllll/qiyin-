@@ -164,6 +164,44 @@ class LibraryRepository(
         return counts.mapNotNull { map[it.songPath] }
     }
 
+    /* ---------------- 每日歌单 ---------------- */
+
+    /**
+     * 每日歌单（默认 30 首）：
+     * 播放最多随机 5 + 全曲库随机 10 + 最常听文件夹随机 10 + 最近播放随机 5，
+     * 各池去重，不足 30 首时用全曲库随机补足，最后整体打乱。
+     */
+    suspend fun dailyMix(total: Int = 30): List<SongEntity> {
+        val all = db.songs().allSongs()
+        if (all.isEmpty()) return emptyList()
+        val byPath = all.associateBy { it.path }
+        val picked = LinkedHashSet<String>()
+
+        fun take(pool: List<SongEntity>, count: Int) {
+            if (count <= 0) return
+            pool.filter { it.path !in picked && it.path in byPath }
+                .shuffled()
+                .take(count)
+                .forEach { picked.add(it.path) }
+        }
+
+        take(mostPlayed(all.size), 5)
+        take(all, 10)
+
+        val topFolder = db.sessions().topFolders(0L, Long.MAX_VALUE, 1).firstOrNull()?.folder
+        val folderPool = if (topFolder != null) {
+            all.filter { it.folder == topFolder || it.folder.startsWith("$topFolder/") }
+        } else {
+            emptyList()
+        }
+        take(folderPool.ifEmpty { all }, 10)
+
+        take(recentPlayed(200), 5)
+        if (picked.size < total) take(all, total - picked.size)
+
+        return picked.mapNotNull { byPath[it] }.shuffled()
+    }
+
     private suspend fun allSongsMap(): Map<String, SongEntity> = db.songs().allSongs().associateBy { it.path }
 
     /* ---------------- 播放记录 ---------------- */

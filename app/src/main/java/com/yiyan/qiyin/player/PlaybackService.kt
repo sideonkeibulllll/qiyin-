@@ -3,7 +3,9 @@ package com.yiyan.qiyin.player
 import android.app.PendingIntent
 import android.content.Intent
 import android.os.Bundle
+import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import androidx.media3.session.SessionCommand
@@ -44,7 +46,7 @@ class PlaybackService : MediaSessionService() {
             Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, exo)
+        val built = MediaSession.Builder(this, exo)
             .setId("qiyin")
             .setSessionActivity(sessionActivity)
             .setCallback(object : MediaSession.Callback {
@@ -73,6 +75,7 @@ class PlaybackService : MediaSessionService() {
                             serviceScope.launch {
                                 container.library.toggleFavorite(song)
                                 refreshNotification()
+                                updateMediaButtons()
                             }
                         }
                     }
@@ -80,12 +83,18 @@ class PlaybackService : MediaSessionService() {
                 }
             })
             .build()
+        session = built
+        // 先把系统媒体控件的按钮偏好设好，再登记服务，控制中心一上来就有爱心
+        updateMediaButtons()
         // 必须把 session 登记到服务上，服务才会挂通知监听（不然只有 MediaController 连上才会登记）
-        session?.let { addSession(it) }
+        addSession(built)
 
-        // 收藏状态变化时刷新通知栏爱心
+        // 收藏状态变化时刷新通知栏 / 系统媒体控件的爱心
         serviceScope.launch {
-            container.library.favorites.collect { refreshNotification() }
+            container.library.favorites.collect {
+                refreshNotification()
+                updateMediaButtons()
+            }
         }
         // 悬浮歌词：播放中且开关打开、有权限时显示当前一句
         serviceScope.launch {
@@ -97,10 +106,16 @@ class PlaybackService : MediaSessionService() {
                 delay(300)
             }
         }
-        // 通知栏切了播放方式也刷新图标
+        // 通知栏 / 控制中心切了播放方式、换歌时也刷新图标
         val listener = object : Player.Listener {
             override fun onRepeatModeChanged(repeatMode: Int) {
                 refreshNotification()
+                updateMediaButtons()
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                refreshNotification()
+                updateMediaButtons()
             }
         }
         repeatListener = listener
@@ -109,6 +124,51 @@ class PlaybackService : MediaSessionService() {
 
     private fun refreshNotification() {
         runCatching { triggerNotificationUpdate() }
+    }
+
+    /**
+     * 系统媒体控件（控制中心媒体卡片）读的是 MediaSession 的 media button preferences，
+     * 不是通知里的 action。把爱心和循环模式写进偏好，卡片才会显示爱心快捷按钮。
+     */
+    private fun updateMediaButtons() {
+        val s = session ?: return
+        val container = (application as QiyinApp).container
+        val player = s.player
+        val path = player.currentMediaItem?.mediaId
+        val favorite = path != null && container.library.favorites.value.any { it.songPath == path }
+
+        val repeatMode = player.repeatMode
+        val repeatIcon = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
+            Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
+            else -> CommandButton.ICON_REPEAT_OFF
+        }
+        val repeatName = when (repeatMode) {
+            Player.REPEAT_MODE_ONE -> "单曲循环"
+            Player.REPEAT_MODE_ALL -> "列表循环"
+            else -> "顺序播放"
+        }
+        val nextRepeat = when (repeatMode) {
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+            else -> Player.REPEAT_MODE_ALL
+        }
+
+        val buttons = listOf(
+            CommandButton.Builder(
+                if (favorite) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED
+            )
+                .setSessionCommand(COMMAND_TOGGLE_FAVORITE)
+                .setDisplayName(if (favorite) "取消收藏" else "收藏")
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+            CommandButton.Builder(repeatIcon)
+                .setPlayerCommand(Player.COMMAND_SET_REPEAT_MODE, nextRepeat)
+                .setDisplayName(repeatName)
+                .setSlots(CommandButton.SLOT_OVERFLOW)
+                .build(),
+        )
+        s.setMediaButtonPreferences(buttons)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session

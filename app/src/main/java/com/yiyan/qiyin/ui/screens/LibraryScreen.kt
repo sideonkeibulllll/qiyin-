@@ -59,8 +59,11 @@ fun LibraryScreen(
 ) {
     val q = LocalQ.current
     val player = c.player
-    var sort by remember { mutableStateOf(SortKey.Title) }
-    var view by remember { mutableStateOf(0) }
+    val prefs = c.prefs
+    var sort by remember {
+        mutableStateOf(SortKey.entries.firstOrNull { it.name == prefs.librarySort } ?: SortKey.Title)
+    }
+    var view by remember { mutableStateOf(prefs.libraryView.coerceIn(0, 3)) }
 
     val visible = remember(songs, hidden) { songs.filter { !isFolderHidden(it.folder, hidden) } }
 
@@ -97,7 +100,10 @@ fun LibraryScreen(
             Segmented(
                 options = listOf("歌曲", "文件夹", "艺术家", "专辑"),
                 selected = view,
-                onSelect = { view = it },
+                onSelect = {
+                    view = it
+                    prefs.libraryView = it
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
@@ -120,7 +126,10 @@ fun LibraryScreen(
                             QChip(
                                 text = key.label,
                                 selected = sort == key,
-                                onClick = { sort = key },
+                                onClick = {
+                                    sort = key
+                                    prefs.librarySort = key.name
+                                },
                                 dot = if (sort == key) q.primary else null,
                             )
                         }
